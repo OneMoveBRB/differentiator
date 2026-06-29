@@ -34,7 +34,7 @@ typedef struct {
         char*         variable;
         double        constant;
         OperationType operation;
-
+        BracketType   bracket;
     };
 } Token;
 

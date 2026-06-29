@@ -115,6 +115,15 @@ typedef struct {
                                 (p) = NULL)
 
 /**
+ * @brief  Dtor: execute f for each element + Free array
+ */
+#define DYNARR_DTOR(p, f)                           \
+    for (size_t i = 0; i < DYNARR_SIZE_U(p); i++) { \
+        f(&(p)[i]);                                 \
+    }                                               \
+    DYNARR_FREE(p);
+
+/**
  * @brief  Set capacity
  * @return `1` if OK, `0` else
  */
