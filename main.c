@@ -21,6 +21,30 @@ int main(int argc, char* argv[]) {
         fprintf(stderr, "no\n");
     }
 
+    for (size_t i = 0; i < DYNARR_SIZE_U(tokens); i++) {
+        printf("%d ", tokens[i].type);
+        // switch (tokens[i].type) {
+        // case TOKEN_TYPE_CONSTANT:
+        //     printf("%lg\n", tokens[i].constant);
+        //     break;
+
+        // case TOKEN_TYPE_VARIABLE:
+        //     printf("%s\n", tokens[i].variable);
+        //     break;
+
+        // case TOKEN_TYPE_OPERATION:
+        //     printf("%d\n", tokens[i].operation);
+        //     break;
+
+        // case TOKEN_TYPE_COMMA:
+        //     printf(",\n");
+        //     break;
+        
+        // default:
+        //     break;
+        // }
+    }
+
     DYNARR_DTOR(tokens, TokenDtor);
 
     DYNARR_FREE(input_file_buffer);

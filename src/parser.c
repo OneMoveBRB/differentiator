@@ -9,14 +9,16 @@
 #include "../include/tokens/token_def.h"
 #include "../clibs/dyn_arr.h"
 
-#define MIN(a, b) (((a) > (b)) ? (b) : (a))
-
 // ------------------------- Lexer -------------------------
 
-static LexStatus LexParseVariable(const char* file_buffer, size_t* offset, Token** tokens);
-static LexStatus LexParseConstant(char* file_buffer, size_t* offset, Token** tokens);
+#define SKIP_SPACES(file_buffer, offset)                \
+    while (isspace(file_buffer[offset])) { ++offset; }
+
 static LexStatus LexParseBrackets(const char* file_buffer, size_t* offset, Token** tokens);
 static LexStatus LexParseOperations(const char* file_buffer, size_t* offset, Token** tokens);
+static LexStatus LexParseVariable(const char* file_buffer, size_t* offset, Token** tokens);
+static LexStatus LexParseConstant(char* file_buffer, size_t* offset, Token** tokens);
+static LexStatus LexParseComma(const char* file_buffer, size_t* offset, Token** tokens);
 
 Token* LexicalAnalysis(char* file_buffer) {
     assert( file_buffer != NULL );
@@ -26,20 +28,69 @@ Token* LexicalAnalysis(char* file_buffer) {
 
     LexStatus status = LEX_UNDEF;
     while (offset < DYNARR_CAP(file_buffer) - 1) {
-        status = LexParseVariable(file_buffer, &offset, &tokens);
-        if (status == LEX_SUCCESS) continue;
-
-        status = LexParseConstant(file_buffer, &offset, &tokens);
-        if (status == LEX_SUCCESS) continue;
+        SKIP_SPACES(file_buffer, offset);
 
         status = LexParseBrackets(file_buffer, &offset, &tokens);
         if (status == LEX_SUCCESS) continue;
 
         status = LexParseOperations(file_buffer, &offset, &tokens);
         if (status == LEX_SUCCESS) continue;
+
+        status = LexParseVariable(file_buffer, &offset, &tokens);
+        if (status == LEX_SUCCESS) continue;
+
+        status = LexParseConstant(file_buffer, &offset, &tokens);
+        if (status == LEX_SUCCESS) continue;
+
+        status = LexParseComma(file_buffer, &offset, &tokens);
+        if (status == LEX_SUCCESS) continue;
     }
 
     return tokens;
+}
+
+static LexStatus LexParseBrackets(const char* file_buffer, size_t* offset, Token** tokens) {
+    assert( file_buffer != NULL );
+
+    Token  br_token     = {};
+    size_t br_name_size = 0;
+
+#define BRACKET(br_id, br_name, br_enum)                                                        \
+    if (DYNARR_CAP(file_buffer) - 1 - *offset >= (br_name_size = strlen(br_name))               \
+        && strncmp(&file_buffer[*offset], br_name, br_name_size) == 0) {                        \
+        br_token = {TOKEN_TYPE_BRACKET, {.bracket = br_enum}};                                  \
+        DYNARR_PUSH(*tokens, br_token);                                                         \
+        *offset += br_name_size;                                                                \
+        return LEX_SUCCESS;                                                                     \
+    }
+
+#include "../include/tokens/token_brackets.inc"
+
+#undef BRACKET
+
+    return LEX_FAILURE;
+}
+
+static LexStatus LexParseOperations(const char* file_buffer, size_t* offset, Token** tokens) {
+    assert( file_buffer != NULL );
+
+    Token  op_token     = {};
+    size_t op_name_size = 0;
+
+#define OPERATION(op_id, op_name, op_enum)                                                      \
+    if (DYNARR_CAP(file_buffer) - 1 - *offset >= (op_name_size = strlen(op_name))               \
+        && strncmp(&file_buffer[*offset], op_name, op_name_size) == 0) {                        \
+        op_token = {TOKEN_TYPE_OPERATION, {.operation = op_enum}};                              \
+        DYNARR_PUSH(*tokens, op_token);                                                         \
+        *offset += op_name_size;                                                                \
+        return LEX_SUCCESS;                                                                     \
+    }
+
+#include "../include/tokens/token_operations.inc"
+
+#undef OPERATION
+
+    return LEX_FAILURE;
 }
 
 static LexStatus LexParseVariable(const char* file_buffer, size_t* offset, Token** tokens) {
@@ -63,8 +114,6 @@ static LexStatus LexParseVariable(const char* file_buffer, size_t* offset, Token
 
     DYNARR_PUSH(*tokens, ((Token){TOKEN_TYPE_VARIABLE, {.variable = variable}}));
     *offset = offset_iter;
-
-    fprintf(stderr, "%s", DYNARR_LAST(*tokens).variable);
 
     return LEX_SUCCESS;
 }
@@ -97,53 +146,18 @@ static LexStatus LexParseConstant(char* file_buffer, size_t* offset, Token** tok
     DYNARR_PUSH(*tokens, ((Token){TOKEN_TYPE_CONSTANT, {.constant = constant}}));
     *offset = offset_iter;
 
-    fprintf(stderr, "%lg", DYNARR_LAST(*tokens).constant);
-
     return LEX_SUCCESS;
 }
 
-static LexStatus LexParseBrackets(const char* file_buffer, size_t* offset, Token** tokens) {
+static LexStatus LexParseComma(const char* file_buffer, size_t* offset, Token** tokens) {
     assert( file_buffer != NULL );
 
-    Token  br_token     = {};
-    size_t br_name_size = 0;
-
-#define BRACKET(br_id, br_name, br_enum)                                                        \
-    if (DYNARR_CAP(file_buffer) - 1 - *offset >= (br_name_size = strlen(br_name))               \
-        && strncmp(&file_buffer[*offset], br_name, br_name_size) == 0) {                        \
-        br_token = {TOKEN_TYPE_BRACKET, {.bracket = br_enum}};                                  \
-        DYNARR_PUSH(*tokens, br_token);                                                         \
-        *offset += br_name_size;                                                                \
-        fprintf(stderr, "%s", br_name);                                                         \
-        return LEX_SUCCESS;                                                                     \
+    if (file_buffer[*offset] != ',') {
+        return LEX_FAILURE;
     }
 
-#include "../include/tokens/token_brackets.inc"
+    DYNARR_PUSH(*tokens, ((Token){TOKEN_TYPE_COMMA, {0}}));
+    ++(*offset);
 
-#undef BRACKET
-
-    return LEX_FAILURE;
-}
-
-static LexStatus LexParseOperations(const char* file_buffer, size_t* offset, Token** tokens) {
-    assert( file_buffer != NULL );
-
-    Token  op_token     = {};
-    size_t op_name_size = 0;
-
-#define OPERATION(op_id, op_name, op_enum)                                                      \
-    if (DYNARR_CAP(file_buffer) - 1 - *offset >= (op_name_size = strlen(op_name))               \
-        && strncmp(&file_buffer[*offset], op_name, op_name_size) == 0) {                        \
-        op_token = {TOKEN_TYPE_OPERATION, {.operation = op_enum}};                              \
-        DYNARR_PUSH(*tokens, op_token);                                                         \
-        *offset += op_name_size;                                                                \
-        fprintf(stderr, "%s", op_name);                                                         \
-        return LEX_SUCCESS;                                                                     \
-    }
-
-#include "../include/tokens/token_operations.inc"
-
-#undef OPERATION
-
-    return LEX_FAILURE;
+    return LEX_SUCCESS;
 }
