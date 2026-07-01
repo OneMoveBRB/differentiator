@@ -6,10 +6,12 @@
 #include <ctype.h>
 #include <assert.h>
 
-#include "../include/tokens/token_def.h"
+#include "../include/dsl.h"
 #include "../clibs/dyn_arr.h"
+#include "../include/diff_tree.h"
+#include "../include/tokens/token_def.h"
 
-// ------------------------- Lexer -------------------------
+// ----------------------------------- Lexer -----------------------------------
 
 #define SKIP_SPACES(file_buffer, offset)                \
     while (isspace(file_buffer[offset])) { ++offset; }
@@ -19,6 +21,8 @@ static LexStatus LexParseOperations(const char* file_buffer, size_t* offset, Tok
 static LexStatus LexParseVariable(const char* file_buffer, size_t* offset, Token** tokens);
 static LexStatus LexParseConstant(char* file_buffer, size_t* offset, Token** tokens);
 static LexStatus LexParseComma(const char* file_buffer, size_t* offset, Token** tokens);
+
+static inline size_t NextTokenIdx(size_t token_idx);
 
 Token* LexicalAnalysis(char* file_buffer) {
     assert( file_buffer != NULL );
@@ -45,6 +49,12 @@ Token* LexicalAnalysis(char* file_buffer) {
         status = LexParseComma(file_buffer, &offset, &tokens);
         if (status == LEX_SUCCESS) continue;
     }
+
+    for (size_t i = 0; i < DYNARR_SIZE_U(tokens); i++) {
+        printf("%d ", tokens[i].type);
+    }
+
+    // DYNARR_DTOR(tokens, TokenDtor);
 
     return tokens;
 }
@@ -161,3 +171,126 @@ static LexStatus LexParseComma(const char* file_buffer, size_t* offset, Token** 
 
     return LEX_SUCCESS;
 }
+
+// ----------------------------------- Syntax -----------------------------------
+
+void SyntacticAnalysis(Token* tokens) {
+    assert( tokens != NULL );
+
+
+}
+
+DiffNode* GetP(Token* tokens, size_t* tokens_idx) {
+    assert( tokens != NULL );    
+
+    DiffNode* res_node = NULL;
+    if ((res_node = GetN(tokens, tokens_idx)) != NULL) {
+        return res_node;
+    }
+
+    if ((res_node = GetF(tokens, tokens_idx)) != NULL) {
+        return res_node;
+    }
+
+    if ((res_node = GetV(tokens, tokens_idx)) != NULL) {
+        return res_node;
+    }
+
+    size_t cur_token_idx = *tokens_idx;
+
+    if (   tokens[cur_token_idx].type    == TOKEN_TYPE_BRACKET
+        && tokens[cur_token_idx].bracket == BRACKET_TYPE_OPEN) {
+        cur_token_idx = NextTokenIdx(cur_token_idx);
+    } else { assert(0); }
+
+    res_node = GetE(tokens, &cur_token_idx);
+
+    if (   tokens[cur_token_idx].type    == TOKEN_TYPE_BRACKET
+        && tokens[cur_token_idx].bracket == BRACKET_TYPE_CLOSE) {
+        cur_token_idx = NextTokenIdx(cur_token_idx);
+    } else { assert(0); }
+
+    *tokens_idx = cur_token_idx;
+
+    return res_node;
+}
+
+DiffNode* GetF(Token* tokens, size_t* token_idx) {
+    assert( tokens != NULL );
+
+    size_t cur_token_idx = *token_idx;
+
+    if (tokens[cur_token_idx].type != TOKEN_TYPE_OPERATION) {
+        return NULL;
+    }
+
+    if(   tokens[cur_token_idx].operation == OPERATION_TYPE_ADD 
+       || tokens[cur_token_idx].operation == OPERATION_TYPE_SUB
+       || tokens[cur_token_idx].operation == OPERATION_TYPE_MUL
+       || tokens[cur_token_idx].operation == OPERATION_TYPE_DIV
+       || tokens[cur_token_idx].operation == OPERATION_TYPE_POW) {
+        return NULL;
+    }
+
+    cur_token_idx = NextTokenIdx(cur_token_idx);
+
+    DiffNode* expr_node = NULL;
+    if (   tokens[cur_token_idx].type    == TOKEN_TYPE_BRACKET 
+        && tokens[cur_token_idx].bracket == BRACKET_TYPE_OPEN) {
+        cur_token_idx = NextTokenIdx(cur_token_idx);
+    } else { assert(0); }
+    
+    expr_node = GetE(tokens, &cur_token_idx);
+
+    if (   tokens[cur_token_idx].type == TOKEN_TYPE_BRACKET 
+        && tokens[cur_token_idx].bracket == BRACKET_TYPE_CLOSE) {
+        cur_token_idx = NextTokenIdx(cur_token_idx);
+    } else { assert(0); }
+
+    *token_idx = cur_token_idx;
+
+    return UNARY_OPERATION(expr_node, tokens[*token_idx].operation);
+}
+
+DiffNode* GetV(Token* tokens, size_t* token_idx) {
+    assert( tokens != NULL );
+
+    size_t cur_token_idx = *token_idx;
+
+    if (tokens[cur_token_idx].type != TOKEN_TYPE_VARIABLE) {
+        return NULL;
+    }
+
+    ++(*token_idx);
+    return VARIABLE(tokens[cur_token_idx].variable);
+}
+
+DiffNode* GetN(Token* tokens, size_t* token_idx) {
+    assert( tokens != NULL );
+
+    size_t cur_token_idx = *token_idx;
+
+    if (tokens[cur_token_idx].type != TOKEN_TYPE_CONSTANT) {
+        return NULL;
+    }
+
+    ++(*token_idx);
+    return CONSTANT(tokens[cur_token_idx].constant);
+}
+
+static inline size_t NextTokenIdx(size_t token_idx) {
+    return token_idx + 1;
+}
+
+/*!SECTION
+G = E '$'
+
+E = T ([+, -] T)*
+T = Q ([*, /] Q)*
+Q = P ('^' P)*
+P = '(' E ')' | N | F | I
+
+N = 0-9
+F = [sin, cos, ....] '(' E ')'
+V = ['_' A - z]
+*/
