@@ -8,23 +8,58 @@
 
 #include "../include/dsl.h"
 #include "../clibs/dyn_arr.h"
-#include "../include/diff_tree.h"
+// #include "../include/diff_tree.h"
 #include "../include/tokens/token_def.h"
-
-// ----------------------------------- Lexer -----------------------------------
 
 #define SKIP_SPACES(file_buffer, offset)                \
     while (isspace(file_buffer[offset])) { ++offset; }
 
+static Token*    LexicalAnalysis(char* file_buffer);
 static LexStatus LexParseBrackets(const char* file_buffer, size_t* offset, Token** tokens);
 static LexStatus LexParseOperations(const char* file_buffer, size_t* offset, Token** tokens);
 static LexStatus LexParseVariable(const char* file_buffer, size_t* offset, Token** tokens);
 static LexStatus LexParseConstant(char* file_buffer, size_t* offset, Token** tokens);
 static LexStatus LexParseComma(const char* file_buffer, size_t* offset, Token** tokens);
 
+static DiffTree* SyntacticAnalysis(Token* tokens);
+static DiffNode* GetAddSub(Token* tokens, size_t* tokens_idx);
+static DiffNode* GetMulDiv(Token* tokens, size_t* tokens_idx);
+static DiffNode* GetPow(Token* tokens, size_t* tokens_idx);
+static DiffNode* GetPrimary(Token* tokens, size_t* tokens_idx);
+static DiffNode* GetFunc(Token* tokens, size_t* token_idx);
+static DiffNode* GetVar(Token* tokens, size_t* token_idx);
+static DiffNode* GetConst(Token* tokens, size_t* token_idx);
 static inline size_t NextTokenIdx(size_t token_idx);
+static inline void TokenDtor(Token* token);
 
-Token* LexicalAnalysis(char* file_buffer) {
+DiffTree* ParseFileBuffer(char* file_buffer) {
+    assert( file_buffer != NULL );
+
+    Token* tokens = LexicalAnalysis(file_buffer);
+    if (tokens == NULL) {
+        fprintf(stderr, "tokens == NULL\n");
+        return NULL;
+    }
+
+    for (size_t i = 0; i < DYNARR_SIZE_U(tokens); i++) {
+        printf("%d ", tokens[i].type);
+    }   printf("\n");
+
+    DiffTree* tree = SyntacticAnalysis(tokens);
+    if (tree == NULL) {
+        fprintf(stderr, "tree == NULL\n");
+        DYNARR_DTOR(tokens, TokenDtor);
+        return NULL;
+    }
+
+    DYNARR_DTOR(tokens, TokenDtor);
+
+    return tree;
+}
+
+// ----------------------------------- Lexer -----------------------------------
+
+static Token* LexicalAnalysis(char* file_buffer) {
     assert( file_buffer != NULL );
 
     size_t offset = 0;
@@ -50,11 +85,11 @@ Token* LexicalAnalysis(char* file_buffer) {
         if (status == LEX_SUCCESS) continue;
     }
 
+    DYNARR_PUSH(tokens, ((Token){TOKEN_TYPE_NULL_TERMINATOR, {0}}));
+
     for (size_t i = 0; i < DYNARR_SIZE_U(tokens); i++) {
         printf("%d ", tokens[i].type);
     }
-
-    // DYNARR_DTOR(tokens, TokenDtor);
 
     return tokens;
 }
@@ -174,25 +209,115 @@ static LexStatus LexParseComma(const char* file_buffer, size_t* offset, Token** 
 
 // ----------------------------------- Syntax -----------------------------------
 
-void SyntacticAnalysis(Token* tokens) {
+static DiffTree* SyntacticAnalysis(Token* tokens) {
     assert( tokens != NULL );
 
+    DiffTree* tree = DiffTreeCtor();
+    if (tree == NULL) {
+        return NULL;
+    }
 
+    size_t tokens_idx = 0;
+
+    tree->root = GetAddSub(tokens, &tokens_idx);
+    assert( tree->root != NULL );
+
+    tree->size = tokens_idx;
+    assert( tree->size == DYNARR_SIZE_U(tokens) - 1 );
+
+    assert( tokens[tokens_idx].type == TOKEN_TYPE_NULL_TERMINATOR );
+
+    return tree;
 }
 
-DiffNode* GetP(Token* tokens, size_t* tokens_idx) {
+static DiffNode* GetAddSub(Token* tokens, size_t* tokens_idx) {
+    assert( tokens != NULL );
+
+    size_t cur_token_idx = *tokens_idx;
+
+    DiffNode* res_node = GetMulDiv(tokens, &cur_token_idx);
+    assert( res_node != NULL );
+
+    DiffNode* right_node = NULL;
+    OperationType operation = OPERATION_TYPE_UNDEF;
+    while (tokens[cur_token_idx].type                         == TOKEN_TYPE_OPERATION 
+            && ((operation = tokens[cur_token_idx].operation) == OPERATION_TYPE_ADD
+                ||                                  operation == OPERATION_TYPE_SUB)) {
+
+        cur_token_idx = NextTokenIdx(cur_token_idx);
+        right_node = GetMulDiv(tokens, &cur_token_idx);
+        assert( right_node != NULL );
+
+        res_node = BINARY_OPERATION(res_node, right_node, operation);
+    }
+
+    *tokens_idx = cur_token_idx;
+    
+    return res_node;
+}
+
+static DiffNode* GetMulDiv(Token* tokens, size_t* tokens_idx) {
+    assert( tokens != NULL );
+
+    size_t cur_token_idx = *tokens_idx;
+
+    DiffNode* res_node = GetPow(tokens, &cur_token_idx);
+    assert( res_node != NULL );
+
+    DiffNode* right_node = NULL;
+    OperationType operation = OPERATION_TYPE_UNDEF;
+    while (tokens[cur_token_idx].type                         == TOKEN_TYPE_OPERATION 
+            && ((operation = tokens[cur_token_idx].operation) == OPERATION_TYPE_MUL
+                ||                                  operation == OPERATION_TYPE_DIV)) {
+
+        cur_token_idx = NextTokenIdx(cur_token_idx);
+        right_node = GetPow(tokens, &cur_token_idx);
+        assert( right_node != NULL );
+
+        res_node = BINARY_OPERATION(res_node, right_node, operation);
+    }
+
+    *tokens_idx = cur_token_idx;
+    
+    return res_node;
+}
+
+static DiffNode* GetPow(Token* tokens, size_t* tokens_idx) {
+    assert( tokens != NULL );
+
+    size_t cur_token_idx = *tokens_idx;
+
+    DiffNode* res_node = GetPrimary(tokens, &cur_token_idx); // primary_node_base
+    assert( res_node != NULL );
+
+    DiffNode* power_node = NULL;
+    while (    tokens[cur_token_idx].type      == TOKEN_TYPE_OPERATION 
+            && tokens[cur_token_idx].operation == OPERATION_TYPE_POW) {
+        cur_token_idx = NextTokenIdx(cur_token_idx);
+        power_node = GetPrimary(tokens, &cur_token_idx);
+        assert( power_node != NULL );
+
+        res_node = POW(res_node, power_node);
+    }
+
+    *tokens_idx = cur_token_idx;
+    
+    return res_node;
+}
+
+static DiffNode* GetPrimary(Token* tokens, size_t* tokens_idx) {
     assert( tokens != NULL );    
 
     DiffNode* res_node = NULL;
-    if ((res_node = GetN(tokens, tokens_idx)) != NULL) {
+    if ((res_node = GetConst(tokens, tokens_idx)) != NULL) {
         return res_node;
     }
 
-    if ((res_node = GetF(tokens, tokens_idx)) != NULL) {
+    if ((res_node = GetFunc(tokens, tokens_idx)) != NULL) {
         return res_node;
     }
 
-    if ((res_node = GetV(tokens, tokens_idx)) != NULL) {
+    if ((res_node = GetVar(tokens, tokens_idx)) != NULL) {
         return res_node;
     }
 
@@ -203,7 +328,7 @@ DiffNode* GetP(Token* tokens, size_t* tokens_idx) {
         cur_token_idx = NextTokenIdx(cur_token_idx);
     } else { assert(0); }
 
-    res_node = GetE(tokens, &cur_token_idx);
+    res_node = GetAddSub(tokens, &cur_token_idx);
 
     if (   tokens[cur_token_idx].type    == TOKEN_TYPE_BRACKET
         && tokens[cur_token_idx].bracket == BRACKET_TYPE_CLOSE) {
@@ -215,7 +340,7 @@ DiffNode* GetP(Token* tokens, size_t* tokens_idx) {
     return res_node;
 }
 
-DiffNode* GetF(Token* tokens, size_t* token_idx) {
+static DiffNode* GetFunc(Token* tokens, size_t* token_idx) {
     assert( tokens != NULL );
 
     size_t cur_token_idx = *token_idx;
@@ -239,10 +364,10 @@ DiffNode* GetF(Token* tokens, size_t* token_idx) {
         && tokens[cur_token_idx].bracket == BRACKET_TYPE_OPEN) {
         cur_token_idx = NextTokenIdx(cur_token_idx);
     } else { assert(0); }
-    
-    expr_node = GetE(tokens, &cur_token_idx);
 
-    if (   tokens[cur_token_idx].type == TOKEN_TYPE_BRACKET 
+    expr_node = GetAddSub(tokens, &cur_token_idx);
+
+    if (   tokens[cur_token_idx].type    == TOKEN_TYPE_BRACKET 
         && tokens[cur_token_idx].bracket == BRACKET_TYPE_CLOSE) {
         cur_token_idx = NextTokenIdx(cur_token_idx);
     } else { assert(0); }
@@ -252,7 +377,7 @@ DiffNode* GetF(Token* tokens, size_t* token_idx) {
     return UNARY_OPERATION(expr_node, tokens[*token_idx].operation);
 }
 
-DiffNode* GetV(Token* tokens, size_t* token_idx) {
+static DiffNode* GetVar(Token* tokens, size_t* token_idx) {
     assert( tokens != NULL );
 
     size_t cur_token_idx = *token_idx;
@@ -265,7 +390,7 @@ DiffNode* GetV(Token* tokens, size_t* token_idx) {
     return VARIABLE(tokens[cur_token_idx].variable);
 }
 
-DiffNode* GetN(Token* tokens, size_t* token_idx) {
+static DiffNode* GetConst(Token* tokens, size_t* token_idx) {
     assert( tokens != NULL );
 
     size_t cur_token_idx = *token_idx;
@@ -280,6 +405,14 @@ DiffNode* GetN(Token* tokens, size_t* token_idx) {
 
 static inline size_t NextTokenIdx(size_t token_idx) {
     return token_idx + 1;
+}
+
+static inline void TokenDtor(Token* token) {
+    assert( token != NULL );
+
+    if (token->type == TOKEN_TYPE_VARIABLE) {
+        free(token->variable);
+    }
 }
 
 /*!SECTION

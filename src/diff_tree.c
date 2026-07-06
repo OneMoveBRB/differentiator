@@ -93,7 +93,7 @@ DiffTree* DiffTreeDtor(DiffTree* tree) {
     StackPush(stack, &tree->root);
 
     while (stack->meta.size > 0) {
-        DiffNode* node = (DiffNode*)StackPop(stack);
+        DiffNode* node = *(DiffNode**)StackPop(stack);
         assert( node != NULL );
 
         if (node->left  != NULL) {

@@ -67,7 +67,7 @@ StackErr StackDump(Stack* stack, StackErr error) {
     fprintf(debug_file, "Verify failed!\nReason: %s from %s at %s:%d\n\n", error_message, 
                              debugInfo.func, debugInfo.file, debugInfo.line);
 
-    fprintf(debug_file, "Stack addres: %p\n",   stack);
+    fprintf(debug_file, "Stack addres: %p\n",   (void*)stack);
     fprintf(debug_file, "Name: %s\n",           stack->meta.stack_name);
     fprintf(debug_file, "Capacity: %zu\n",      stack->meta.capacity);
     fprintf(debug_file, "Size: %zu\n",          stack->meta.size);

@@ -1,6 +1,7 @@
 #ifndef PARSER_H
 #define PARSER_H
 
+#include "diff_tree.h"
 #include "tokens/token_def.h"
 
 typedef enum {
@@ -9,6 +10,8 @@ typedef enum {
     LEX_FAILURE = 2
 } LexStatus;
 
-Token* LexicalAnalysis(char* file_buffer);
+// typedef struct DiffTree DiffTree;
+
+DiffTree* ParseFileBuffer(char* file_buffer);
 
 #endif /* PARSER_H */

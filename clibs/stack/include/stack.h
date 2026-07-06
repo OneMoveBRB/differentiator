@@ -20,7 +20,7 @@
         fprintf(                                                    \
             stderr,                                                 \
             "Error: Stack pointer[%p] is NULL from %s at %s:%d\n",  \
-            &stack, __func__, __FILE__, __LINE__);                  \
+            (void*)&stack, __func__, __FILE__, __LINE__);           \
         return ret_val;                                             \
     }
 

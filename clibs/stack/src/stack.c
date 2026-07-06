@@ -78,8 +78,7 @@ static StackErr StackRealloc(Stack* stack) {
 }
 
 Stack* StackDtor(Stack* stack) {
-    CHECK_STACK_PTR(stack, NULL);
-    SOFT_STACK_VERIFY(stack, STACK_NULL_PTR);
+    SOFT_STACK_VERIFY(stack, NULL);
 
 #ifdef STACK_DEBUG
     if (stack->data != NULL) {
