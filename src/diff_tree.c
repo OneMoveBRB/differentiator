@@ -16,9 +16,11 @@
 
 #define va_arg_enum(type) ((type)va_arg(args, int))
 
+#ifdef DEBUG
 static const char* kDiffTreeDumpFile = "debug/diff_tree.txt";
 
 static void DiffNodeDump(FILE* fp, DiffNode* node);
+#endif /* DEBUG */
 
 DiffTree* DiffTreeCtor() {
     DiffTree* tree = (DiffTree*)calloc(1, sizeof(DiffTree));
@@ -123,6 +125,13 @@ DiffTree* DiffTreeDtor(DiffTree* tree) {
     return NULL;
 }
 
+DiffNode* DiffTreeCopySubtree(DiffNode* node) {
+    assert( node != NULL );
+
+    return NULL;
+}
+
+#ifdef DEBUG
 int DiffTreeDump(DiffTree* tree) {
     assert( tree != NULL );
 
@@ -239,3 +248,5 @@ static void DiffNodeDump(FILE* fp, DiffNode* node) {
     }
 
 }
+#endif /* DEBUG */
+

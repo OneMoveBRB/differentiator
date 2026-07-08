@@ -10,8 +10,6 @@ typedef enum {
     LEX_FAILURE = 2
 } LexStatus;
 
-// typedef struct DiffTree DiffTree;
-
 DiffTree* ParseFileBuffer(char* file_buffer);
 
 #endif /* PARSER_H */

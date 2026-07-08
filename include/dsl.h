@@ -1,6 +1,11 @@
 #ifndef DSL_H
 #define DSL_H
 
+#define dL DifferentiateNode(node->left)
+#define dR DifferentiateNode(node->right)
+#define cL DiffTreeCopySubtree(node->left)
+#define cR DiffTreeCopySubtree(node->right)
+
 #define CONSTANT(x) \
     DiffNodeCtor(NULL, NULL, NULL, TOKEN_TYPE_CONSTANT, x)
 

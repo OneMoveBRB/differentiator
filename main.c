@@ -17,17 +17,6 @@ int main(int argc, char* argv[]) {
 
     DiffTree* tree = ParseFileBuffer(input_file_buffer);
 
-    // Token* tokens = LexicalAnalysis(input_file_buffer);
-    // if (tokens == NULL) {
-    //     fprintf(stderr, "no\n");
-    // }
-
-    // for (size_t i = 0; i < DYNARR_SIZE_U(tokens); i++) {
-    //     printf("%d ", tokens[i].type);
-    // }
-
-    // DYNARR_DTOR(tokens, TokenDtor);
-
     DYNARR_FREE(input_file_buffer);
 
     DiffTreeDump(tree);

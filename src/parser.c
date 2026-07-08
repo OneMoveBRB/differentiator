@@ -8,8 +8,6 @@
 
 #include "../include/dsl.h"
 #include "../clibs/dyn_arr.h"
-// #include "../include/diff_tree.h"
-#include "../include/tokens/token_def.h"
 
 #define SKIP_SPACES(file_buffer, offset)                \
     while (isspace(file_buffer[offset])) { ++offset; }
@@ -416,16 +414,3 @@ static inline void TokenDtor(Token* token) {
         free(token->variable);
     }
 }
-
-/*!SECTION
-G = E '$'
-
-E = T ([+, -] T)*
-T = Q ([*, /] Q)*
-Q = P ('^' P)*
-P = '(' E ')' | N | F | I
-
-N = 0-9
-F = [sin, cos, ....] '(' E ')'
-V = ['_' A - z]
-*/

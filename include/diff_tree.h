@@ -22,6 +22,8 @@ DiffNode* DiffNodeCtor(DiffNode* left, DiffNode* right, DiffNode* parent, TokenT
 DiffNode* DiffNodeDtor(DiffNode* node);
 DiffTree* DiffTreeDtor(DiffTree* tree);
 
+#ifdef DEBUG
 int       DiffTreeDump(DiffTree* tree);
+#endif /* DEBUG */
 
 #endif /* DIFF_TREE_H */
