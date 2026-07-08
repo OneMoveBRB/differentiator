@@ -11,7 +11,7 @@
     DiffNodeCtor(NULL, right, NULL, TOKEN_TYPE_OPERATION, x)
 
 #define BINARY_OPERATION(left, right, x) \
-    DiffNodeCtor(NULL, left, right, TOKEN_TYPE_OPERATION, x)
+    DiffNodeCtor(left, right, NULL, TOKEN_TYPE_OPERATION, x)
 
 #define ADD(left, right) \
     BINARY_OPERATION(left, right, OPERATION_TYPE_ADD)

@@ -30,6 +30,8 @@ int main(int argc, char* argv[]) {
 
     DYNARR_FREE(input_file_buffer);
 
+    DiffTreeDump(tree);
+
     tree = DiffTreeDtor(tree);
 
     return 0;

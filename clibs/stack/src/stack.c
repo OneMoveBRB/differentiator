@@ -12,7 +12,8 @@
 
 #define STACK_IDX(idx) MovePtr(stack->data, idx, stack->meta.element_size)
 
-static const int kCapacityUpperLimit = 10000;
+static const          int kCapacityUpperLimit = 10000;
+static const unsigned int kInitCapacity       = 8;
 
 static StackErr StackRealloc(Stack* stack);
 static void*    MovePtr(void* base, size_t i, size_t element_size);
@@ -28,7 +29,7 @@ Stack* StackCtor(size_t capacity, size_t element_size, const char* name) {
     }
 
     stack->meta.size         = 0;
-    stack->meta.capacity     = capacity;
+    stack->meta.capacity     = capacity ? capacity : kInitCapacity;
     stack->meta.element_size = element_size;
 
     stack->data = calloc(stack->meta.capacity, element_size);

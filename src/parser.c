@@ -349,11 +349,13 @@ static DiffNode* GetFunc(Token* tokens, size_t* token_idx) {
         return NULL;
     }
 
-    if(   tokens[cur_token_idx].operation == OPERATION_TYPE_ADD 
-       || tokens[cur_token_idx].operation == OPERATION_TYPE_SUB
-       || tokens[cur_token_idx].operation == OPERATION_TYPE_MUL
-       || tokens[cur_token_idx].operation == OPERATION_TYPE_DIV
-       || tokens[cur_token_idx].operation == OPERATION_TYPE_POW) {
+    OperationType operation = tokens[cur_token_idx].operation;
+
+    if(   operation == OPERATION_TYPE_ADD 
+       || operation == OPERATION_TYPE_SUB
+       || operation == OPERATION_TYPE_MUL
+       || operation == OPERATION_TYPE_DIV
+       || operation == OPERATION_TYPE_POW) {
         return NULL;
     }
 
@@ -374,7 +376,7 @@ static DiffNode* GetFunc(Token* tokens, size_t* token_idx) {
 
     *token_idx = cur_token_idx;
 
-    return UNARY_OPERATION(expr_node, tokens[*token_idx].operation);
+    return UNARY_OPERATION(expr_node, operation);
 }
 
 static DiffNode* GetVar(Token* tokens, size_t* token_idx) {
