@@ -21,6 +21,8 @@ int main(int argc, char* argv[]) {
 
     DiffTreeDump(tree);
 
+    printf("Tree size: %zu\n", tree->size);
+
     tree = DiffTreeDtor(tree);
 
     return 0;

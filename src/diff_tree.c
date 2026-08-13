@@ -6,13 +6,16 @@
 #include <string.h>
 #include <assert.h>
 
+#include "../clibs/dyn_arr.h"
 #include "../clibs/stack/include/stack.h"
+#include "../clibs/hash_table/include/double_ht.h"
+#include "../clibs/ring_queue/include/ring_queue.h"
 
 #define FREE(ptr)           \
     do {                    \
         free(ptr);          \
         ptr = NULL;         \
-    } while (0);            \
+    } while (0);
 
 #define va_arg_enum(type) ((type)va_arg(args, int))
 
@@ -65,7 +68,6 @@ DiffNode* DiffNodeCtor(DiffNode* left, DiffNode* right, DiffNode* parent, TokenT
 
     default:
         assert(0);
-        break;
     }
 
     // memcpy(&node->data, data, sizeof(Token));
@@ -102,7 +104,7 @@ DiffTree* DiffTreeDtor(DiffTree* tree) {
 
     StackPush(stack, &tree->root);
 
-    while (stack->meta.size > 0) {
+    while (!StackEmpty(stack)) {
         DiffNode** node_ptr = (DiffNode**)StackPop(stack);
         DiffNode*  node     = *node_ptr;
         assert( node != NULL );
@@ -125,13 +127,113 @@ DiffTree* DiffTreeDtor(DiffTree* tree) {
     return NULL;
 }
 
+static DiffNode* CopyDiffNode(DiffNode* node) {
+    if (node == NULL) return NULL;
+
+    DiffNode* copy_node = (DiffNode*)calloc(1, sizeof(DiffNode));
+    if (copy_node == NULL) {
+        return NULL;
+    }
+
+    if (node->data.type == TOKEN_TYPE_VARIABLE) {
+        copy_node->data.type = TOKEN_TYPE_VARIABLE;
+        copy_node->data.variable = strdup(node->data.variable);
+    } else {
+        copy_node->data = node->data;
+    }
+    
+    return copy_node;
+}
+
 DiffNode* DiffTreeCopySubtree(DiffNode* node) {
     assert( node != NULL );
 
-    return NULL;
+    DoubleHT* hash_table = DoubleHT_Ctor(0, sizeof(DiffNode*), sizeof(DiffNode*), sizeof(void*), 
+                                         0.0, NULL, NULL);
+
+    if (hash_table == NULL) {
+        return NULL;
+    }
+
+    DiffNode* new_root  = CopyDiffNode(node);
+    if (new_root == NULL) {
+        hash_table = DoubleHT_Dtor(hash_table);
+        return NULL;
+    }
+
+    DoubleHT_Insert(hash_table, &node, &new_root);
+
+    RingQueue* bfs_queue = RingQueueCtor(0, sizeof(DiffNode*));
+    if (bfs_queue == NULL) {
+        new_root  = DiffNodeDtor(new_root);
+        hash_table = DoubleHT_Dtor(hash_table);
+        return NULL;
+    }
+
+    RingQueuePush(bfs_queue, &node);
+
+    DiffNode* real_node  = NULL;
+    DiffNode* copy_node  = NULL;
+    DiffNode* copy_left  = NULL;
+    DiffNode* copy_right = NULL;
+    while (RingQueueEmpty(bfs_queue) == false) {
+        real_node = RingQueuePop(bfs_queue);
+        copy_node = (DiffNode*)DoubleHT_Delete(hash_table, &real_node);
+
+        assert( real_node != NULL );
+        assert( copy_node != NULL );
+
+        if (real_node->left != NULL) {
+            copy_left = CopyDiffNode(real_node->left);
+            copy_node->left = copy_left;
+            DoubleHT_Insert(hash_table, &real_node->left, &copy_left);
+            RingQueuePush(quick_exit, &real_node->left);
+        }
+
+        if (real_node->right != NULL) {
+            copy_right = CopyDiffNode(real_node->right);
+            copy_node->right = copy_right;
+            DoubleHT_Insert(hash_table, &real_node->right, &copy_right);
+            RingQueuePush(quick_exit, &real_node->right);
+        }
+    }
+
+    hash_table = DoubleHT_Dtor(hash_table);
+    bfs_queue  = RingQueueDtor(bfs_queue);
+    
+    return copy_node;
 }
 
+// DiffNode* DiffTreeCopySubtree(DiffNode* node) {
+//     assert( node != NULL );
+
+//     DiffNode** subtree_copy = NULL;
+//     DiffNode** bfs_queue    = NULL;
+    
+//     size_t bfs_queue_front  = 0;
+//     DYNARR_PUSH(subtree_copy, CopyDiffNode(node));
+
+//     if (node->right) { 
+//         DYNARR_PUSH(bfs_queue, node->left);
+//         DYNARR_PUSH(bfs_queue, node->right); 
+//     }
+
+//     while (bfs_queue_front < DYNARR_SIZE_U(bfs_queue)) {
+//         DiffNode* cur_node = bfs_queue[bfs_queue_front++];
+
+//         DiffNode* copy_node = CopyDiffNode(cur_node);
+
+//         DYNARR_PUSH(bfs_queue, cur_node->left);
+//         DYNARR_PUSH(bfs_queue, cur_node->right);
+//     }
+    
+
+//     return NULL;
+// }
+
 #ifdef DEBUG
+#define PTR_FMT(ptr) ((void*)(ptr))
+
 int DiffTreeDump(DiffTree* tree) {
     assert( tree != NULL );
 
@@ -189,8 +291,8 @@ static void DiffNodeDump(FILE* fp, DiffNode* node) {
                                     "| <f1> type = OPERATION "                      \
                                     "| <f2> data = %s}} "                           \
                                     "| {<f3> left: %p | <f4> right: %p}}\"];\n\t",  \
-                    node, node, op_name, node->left, node->right);                  \
-        fprintf(stderr, "%d %d %d\n", node->data.operation, op_enum, op_id);        \
+                    PTR_FMT(node), PTR_FMT(node), op_name,                          \
+                    PTR_FMT(node->left), PTR_FMT(node->right));                     \
     }
 
 #include "../include/tokens/token_operations.inc"
@@ -205,7 +307,8 @@ static void DiffNodeDump(FILE* fp, DiffNode* node) {
                                     "| <f1> type = VARIABLE "
                                     "| <f2> data = %s}} "
                                     "| { <f3> left: %p | <f4> right: %p}}\"];\n\t", 
-                node, node, node->data.variable, node->left, node->right);
+                PTR_FMT(node), PTR_FMT(node), node->data.variable, 
+                PTR_FMT(node->left), PTR_FMT(node->right));
         break;
     }
 
@@ -214,7 +317,8 @@ static void DiffNodeDump(FILE* fp, DiffNode* node) {
                                     "| <f1> type = NUMBER "
                                     "| <f2> data = %lg}} "
                                     "| { <f3> left: %p | <f4> right: %p}}\"];\n\t", 
-                node, node, node->data.constant, node->left, node->right);
+                PTR_FMT(node), PTR_FMT(node), node->data.constant, 
+                PTR_FMT(node->left), PTR_FMT(node->right));
         break;
     }
 
@@ -230,20 +334,24 @@ static void DiffNodeDump(FILE* fp, DiffNode* node) {
     if (node->left != NULL) {
         if (node->left->parent == node) {
             fprintf(fp, "node%p:f3 -> node%p [color=red, dir=both, arrowhead=normal];\n\t", 
-                        node, node->left);
+                        PTR_FMT(node), PTR_FMT(node->left));
         } else {
-            fprintf(fp, "node%p:f3 -> node%p [color=red, arrowhead=normal];\n\t", node, node->left);
-            fprintf(fp, "node%p -> node%p:f3 [color=red, arrowhead=normal];\n\t", node->left, node);
+            fprintf(fp, "node%p:f3 -> node%p [color=red, arrowhead=normal];\n\t", 
+                        PTR_FMT(node), PTR_FMT(node->left));
+            fprintf(fp, "node%p -> node%p:f3 [color=red, arrowhead=normal];\n\t", 
+                        PTR_FMT(node->left), PTR_FMT(node));
         }
     }
 
     if (node->right != NULL) {
         if (node->right->parent == node) {
             fprintf(fp, "node%p:f4 -> node%p [color=green, dir=both, arrowhead=normal];\n\t", 
-                        node, node->right);
+                        PTR_FMT(node), PTR_FMT(node->right));
         } else {
-            fprintf(fp, "node%p:f4 -> node%p [color=green, arrowhead=normal];\n\t", node, node->right);
-            fprintf(fp, "node%p -> node%p:f4 [color=green, arrowhead=normal];\n\t", node->right, node);
+            fprintf(fp, "node%p:f4 -> node%p [color=green, arrowhead=normal];\n\t", 
+                        PTR_FMT(node), PTR_FMT(node->right));
+            fprintf(fp, "node%p -> node%p:f4 [color=green, arrowhead=normal];\n\t", 
+                        PTR_FMT(node->right), PTR_FMT(node));
         }
     }
 

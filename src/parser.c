@@ -220,10 +220,19 @@ static DiffTree* SyntacticAnalysis(Token* tokens) {
     tree->root = GetAddSub(tokens, &tokens_idx);
     assert( tree->root != NULL );
 
-    tree->size = tokens_idx;
-    assert( tree->size == DYNARR_SIZE_U(tokens) - 1 );
-
     assert( tokens[tokens_idx].type == TOKEN_TYPE_NULL_TERMINATOR );
+
+//NOTE - SIMD + bitmasks
+    size_t tree_size = 0;
+    for (tokens_idx = 0; tokens_idx < DYNARR_SIZE_U(tokens); tokens_idx++) {
+        if (   tokens[tokens_idx].type == TOKEN_TYPE_OPERATION
+            || tokens[tokens_idx].type == TOKEN_TYPE_VARIABLE
+            || tokens[tokens_idx].type == TOKEN_TYPE_CONSTANT) {
+            ++tree_size;
+        }
+    }
+
+    tree->size = tree_size;
 
     return tree;
 }
