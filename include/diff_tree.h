@@ -25,7 +25,7 @@ DiffTree* DiffTreeDtor(DiffTree* tree);
 DiffNode* DiffTreeCopySubtree(DiffNode* node);
 
 #ifdef DEBUG
-int       DiffTreeDump(DiffTree* tree);
+int       DiffTreeDump(DiffTree* tree, const char* dump_file_name);
 #endif /* DEBUG */
 
 #endif /* DIFF_TREE_H */

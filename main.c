@@ -5,6 +5,7 @@
 #include "clibs/dyn_arr.h"
 #include "include/parser.h"
 #include "include/diff_tree.h"
+#include "include/diff_math/differentiation.h"
 
 static const char* gInputFile = NULL;
 
@@ -19,11 +20,16 @@ int main(int argc, char* argv[]) {
 
     DYNARR_FREE(input_file_buffer);
 
-    DiffTreeDump(tree);
+    DiffTreeDump(tree, NULL);
 
     printf("Tree size: %zu\n", tree->size);
 
+    DiffTree* diff_tree = DifferentiateTree(tree);
+
+    DiffTreeDump(diff_tree, "debug/diff_tree_2.txt");
+
     tree = DiffTreeDtor(tree);
+    diff_tree = DiffTreeDtor(diff_tree);
 
     return 0;
 }

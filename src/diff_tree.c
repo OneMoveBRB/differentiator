@@ -70,8 +70,6 @@ DiffNode* DiffNodeCtor(DiffNode* left, DiffNode* right, DiffNode* parent, TokenT
         assert(0);
     }
 
-    // memcpy(&node->data, data, sizeof(Token));
-
     node->left = left;
     node->right = right;
     node->parent = parent;
@@ -94,7 +92,7 @@ DiffNode* DiffNodeDtor(DiffNode* node) {
 DiffTree* DiffTreeDtor(DiffTree* tree) {
     assert( tree != NULL );
 
-    if (tree->size == 0) {
+    if (tree->root == NULL) {
         FREE(tree);
         return NULL;
     }
@@ -177,64 +175,41 @@ DiffNode* DiffTreeCopySubtree(DiffNode* node) {
     DiffNode* copy_left  = NULL;
     DiffNode* copy_right = NULL;
     while (RingQueueEmpty(bfs_queue) == false) {
-        real_node = RingQueuePop(bfs_queue);
-        copy_node = (DiffNode*)DoubleHT_Delete(hash_table, &real_node);
+        real_node = *(DiffNode**)RingQueuePop(bfs_queue);
+        copy_node = *(DiffNode**)DoubleHT_Delete(hash_table, &real_node);
+
+        fprintf(stderr, "r: %p\t c: %p\n", real_node, copy_node);
 
         assert( real_node != NULL );
         assert( copy_node != NULL );
 
         if (real_node->left != NULL) {
+            fprintf(stderr, "   -> l\n");
             copy_left = CopyDiffNode(real_node->left);
             copy_node->left = copy_left;
             DoubleHT_Insert(hash_table, &real_node->left, &copy_left);
-            RingQueuePush(quick_exit, &real_node->left);
+            RingQueuePush(bfs_queue, &real_node->left);
         }
 
         if (real_node->right != NULL) {
+            fprintf(stderr, "   -> r\n");
             copy_right = CopyDiffNode(real_node->right);
             copy_node->right = copy_right;
             DoubleHT_Insert(hash_table, &real_node->right, &copy_right);
-            RingQueuePush(quick_exit, &real_node->right);
+            RingQueuePush(bfs_queue, &real_node->right);
         }
     }
 
     hash_table = DoubleHT_Dtor(hash_table);
     bfs_queue  = RingQueueDtor(bfs_queue);
     
-    return copy_node;
+    return new_root;
 }
-
-// DiffNode* DiffTreeCopySubtree(DiffNode* node) {
-//     assert( node != NULL );
-
-//     DiffNode** subtree_copy = NULL;
-//     DiffNode** bfs_queue    = NULL;
-    
-//     size_t bfs_queue_front  = 0;
-//     DYNARR_PUSH(subtree_copy, CopyDiffNode(node));
-
-//     if (node->right) { 
-//         DYNARR_PUSH(bfs_queue, node->left);
-//         DYNARR_PUSH(bfs_queue, node->right); 
-//     }
-
-//     while (bfs_queue_front < DYNARR_SIZE_U(bfs_queue)) {
-//         DiffNode* cur_node = bfs_queue[bfs_queue_front++];
-
-//         DiffNode* copy_node = CopyDiffNode(cur_node);
-
-//         DYNARR_PUSH(bfs_queue, cur_node->left);
-//         DYNARR_PUSH(bfs_queue, cur_node->right);
-//     }
-    
-
-//     return NULL;
-// }
 
 #ifdef DEBUG
 #define PTR_FMT(ptr) ((void*)(ptr))
 
-int DiffTreeDump(DiffTree* tree) {
+int DiffTreeDump(DiffTree* tree, const char* dump_file_name) {
     assert( tree != NULL );
 
     Stack* stack = StackCtor(0, sizeof(DiffNode*), "debug/DiffTreeDumpStack");
@@ -242,7 +217,9 @@ int DiffTreeDump(DiffTree* tree) {
 
     StackPush(stack, &tree->root);
 
-    FILE* fp = fopen(kDiffTreeDumpFile, "w");
+    dump_file_name = dump_file_name ? dump_file_name : kDiffTreeDumpFile;
+
+    FILE* fp = fopen(dump_file_name, "w");
     if (fp == NULL) {
         return 1;
     }
