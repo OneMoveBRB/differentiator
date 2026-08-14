@@ -23,6 +23,8 @@ DiffNode* DiffNodeDtor(DiffNode* node);
 DiffTree* DiffTreeDtor(DiffTree* tree);
 
 DiffNode* DiffTreeCopySubtree(DiffNode* node);
+DiffNode* DiffTreeDeleteSubtree(DiffNode* node);
+void      DiffTreeUpdateSize(DiffTree* tree);
 
 #ifdef DEBUG
 int       DiffTreeDump(DiffTree* tree, const char* dump_file_name);

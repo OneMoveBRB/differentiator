@@ -16,6 +16,7 @@ DiffTree* DifferentiateTree(DiffTree* tree) {
     }
 
     new_tree->root = DifferentiateNode(tree->root);
+    DiffTreeUpdateSize(tree);
 
     return new_tree;
 }

@@ -6,6 +6,7 @@
 #include "include/parser.h"
 #include "include/diff_tree.h"
 #include "include/diff_math/differentiation.h"
+#include "include/diff_math/optimizations.h"
 
 static const char* gInputFile = NULL;
 
@@ -27,6 +28,10 @@ int main(int argc, char* argv[]) {
     DiffTree* diff_tree = DifferentiateTree(tree);
 
     DiffTreeDump(diff_tree, "debug/diff_tree_2.txt");
+
+    OptimizeTree(diff_tree);
+
+    DiffTreeDump(diff_tree, "debug/diff_tree_3.txt");
 
     tree = DiffTreeDtor(tree);
     diff_tree = DiffTreeDtor(diff_tree);

@@ -92,33 +92,7 @@ DiffNode* DiffNodeDtor(DiffNode* node) {
 DiffTree* DiffTreeDtor(DiffTree* tree) {
     assert( tree != NULL );
 
-    if (tree->root == NULL) {
-        FREE(tree);
-        return NULL;
-    }
-
-    Stack* stack = StackCtor(0, sizeof(DiffNode*), "debug/DiffTreeDtorStack");
-    assert( stack != NULL );
-
-    StackPush(stack, &tree->root);
-
-    while (!StackEmpty(stack)) {
-        DiffNode** node_ptr = (DiffNode**)StackPop(stack);
-        DiffNode*  node     = *node_ptr;
-        assert( node != NULL );
-
-        if (node->left  != NULL) {
-            StackPush(stack, &node->left);
-        }
-        if (node->right != NULL) {
-            StackPush(stack, &node->right);
-        }
-
-        node = DiffNodeDtor(node);
-        FREE(node_ptr);
-    }
-
-    stack = StackDtor(stack);
+    DiffTreeDeleteSubtree(tree->root);
 
     FREE(tree);
 
@@ -204,6 +178,76 @@ DiffNode* DiffTreeCopySubtree(DiffNode* node) {
     bfs_queue  = RingQueueDtor(bfs_queue);
     
     return new_root;
+}
+
+DiffNode* DiffTreeDeleteSubtree(DiffNode* node) {
+    if (node == NULL) return NULL;
+
+    Stack* stack = StackCtor(0, sizeof(DiffNode*), "debug/DiffTreeDeleteSubtreeStack");
+    assert( stack != NULL );
+
+    StackPush(stack, &node);
+
+    DiffNode** node_ptr = NULL;
+    while (!StackEmpty(stack)) {
+        node_ptr = (DiffNode**)StackPop(stack);
+        node     = *node_ptr;
+        assert( node != NULL );
+
+        if (node->left  != NULL) {
+            StackPush(stack, &node->left);
+        }
+
+        if (node->right != NULL) {
+            StackPush(stack, &node->right);
+        }
+
+        node = DiffNodeDtor(node);
+        FREE(node_ptr);
+    }
+
+    stack = StackDtor(stack);
+
+    return NULL;
+}
+
+void DiffTreeUpdateSize(DiffTree* tree) {
+    assert( tree != NULL );
+
+    if (tree->root == NULL) {
+        tree->size = 0;
+        return;
+    }
+
+    size_t new_size = 0;
+
+    Stack* stack = StackCtor(0, sizeof(DiffNode*), "debug/DiffTreeUpdateSizeStack");
+    assert( stack != NULL );
+
+    StackPush(stack, &tree->root);
+
+    DiffNode** node_ptr = NULL;
+    DiffNode*  node     = NULL;
+    while (!StackEmpty(stack)) {
+        node_ptr = (DiffNode**)StackPop(stack);
+        node     = *node_ptr;
+        assert( node != NULL );
+
+        if (node->left  != NULL) {
+            StackPush(stack, &node->left);
+        }
+
+        if (node->right != NULL) {
+            StackPush(stack, &node->right);
+        }
+
+        ++new_size;
+        FREE(node_ptr);
+    }
+
+    stack = StackDtor(stack);
+
+    tree->size = new_size;
 }
 
 #ifdef DEBUG
