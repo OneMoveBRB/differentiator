@@ -6,6 +6,9 @@
 #include <string.h>
 #include <unistd.h>
 
+#include <gtest/gtest.h>
+
+extern "C" {
 #include "io.h"
 
 ssize_t __real_read(int fd, void* buffer, size_t size);
@@ -62,34 +65,48 @@ int __wrap_close(int fd) {
     return status;
 }
 
-int main(void) {
-    char path[] = "test-io-XXXXXX";
-    int fd = mkstemp(path);
-    if (fd < 0 || close(fd) < 0) return 1;
+} // extern "C"
 
-    char buffer[MAX_FILE_SIZE + 1];
-    int status = 1;
+class FileIO : public testing::Test {
+protected:
+    char path[sizeof("test-io-XXXXXX")] = "test-io-XXXXXX";
 
-    if (!WriteResult(path, "(2*x)")) goto cleanup;
-    if (!ReadExpression(path, buffer) || strcmp(buffer, "(2*x)\n") != 0) goto cleanup;
-    if (gReadCalls < 4 || gWriteCalls < 5 || gSyncCalls != 2) goto cleanup;
+    void SetUp() override {
+        int fd = mkstemp(path);
+        ASSERT_GE(fd, 0);
+        ASSERT_EQ(0, close(fd));
 
-    gFailWrite = true;
-    if (WriteResult(path, "discard")) goto cleanup;
-    gFailWrite = false;
+        gReadCalls  = 0;
+        gWriteCalls = 0;
+        gSyncCalls  = 0;
+        ASSERT_TRUE(WriteResult(path, "(2*x)"));
+    }
 
-    gFailSync = true;
-    if (WriteResult(path, "discard")) goto cleanup;
-    gFailSync = false;
+    void TearDown() override {
+        unlink(path);
+    }
 
-    gFailClose = true;
-    if (WriteResult(path, "discard")) goto cleanup;
-    gFailClose = false;
+    void CheckContents() {
+        char buffer[MAX_FILE_SIZE + 1];
+        ASSERT_TRUE(ReadExpression(path, buffer));
+        EXPECT_STREQ("(2*x)\n", buffer);
+    }
+};
 
-    if (!ReadExpression(path, buffer) || strcmp(buffer, "(2*x)\n") != 0) goto cleanup;
-    status = 0;
+TEST_F(FileIO, RetriesInterruptionsAndShortTransfers) {
+    CheckContents();
+    EXPECT_GE(gReadCalls, 4);
+    EXPECT_GE(gWriteCalls, 5);
+    EXPECT_EQ(gSyncCalls, 2);
+}
 
-cleanup:
-    unlink(path);
-    return status;
+TEST_F(FileIO, PreservesOriginalOnFailure) {
+    for (bool* failure : {&gFailWrite, &gFailSync, &gFailClose}) {
+        *failure = true;
+        bool success = WriteResult(path, "discard");
+        *failure = false;
+
+        EXPECT_FALSE(success);
+        CheckContents();
+    }
 }

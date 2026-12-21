@@ -1,64 +1,44 @@
-add_executable(test_api test_api.c)
-target_link_libraries(test_api PRIVATE differentiator project_warnings)
-add_test(NAME api COMMAND test_api)
+include("${PROJECT_SOURCE_DIR}/cmake/GoogleTestDependency.cmake")
+include(GoogleTest)
 
-add_test(NAME file_input COMMAND diff --input ${PROJECT_SOURCE_DIR}/examples/in.txt)
-set_tests_properties(file_input PROPERTIES PASS_REGULAR_EXPRESSION "cos")
+function(add_diff_tests target)
+    add_executable(${target} ${ARGN})
 
-add_test(NAME missing_file COMMAND diff --input missing.txt)
-set_tests_properties(missing_file PROPERTIES WILL_FAIL TRUE)
+    target_compile_features(${target} PRIVATE cxx_std_17)
+    target_link_libraries(${target} PRIVATE GTest::gtest_main project_warnings)
 
-find_package(Python3 COMPONENTS Interpreter QUIET)
+    gtest_discover_tests(${target}
+        DISCOVERY_MODE PRE_TEST
+        PROPERTIES TIMEOUT 15
+        NO_PRETTY_VALUES
+    )
+endfunction()
 
-if(Python3_Interpreter_FOUND)
-    add_test(NAME numerical COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/numerical.py $<TARGET_FILE:diff>)
-endif()
+add_diff_tests(diff_tests
+    test_api.cpp
+    test_ast.cpp
+    test_latex.cpp
+    test_numerical.cpp
+    test_cli.cpp
+    invalid_options.c
+)
 
-add_executable(test_parser test_parser.c)
-target_include_directories(test_parser PRIVATE ../src)
-target_link_libraries(test_parser PRIVATE differentiator project_warnings)
-add_test(NAME parser COMMAND test_parser)
+target_include_directories(diff_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(diff_tests PRIVATE differentiator)
+target_compile_definitions(diff_tests PRIVATE
+    DIFF_EXECUTABLE="$<TARGET_FILE:diff>"
+    DIFF_EXAMPLES="${PROJECT_SOURCE_DIR}/examples"
+    EXPECT_DUMPS=$<CONFIG:Debug>
+)
 
-add_executable(test_optimizations test_optimizations.c)
-target_include_directories(test_optimizations PRIVATE ../src)
-target_link_libraries(test_optimizations PRIVATE differentiator project_warnings)
-add_test(NAME optimizations COMMAND test_optimizations)
-set_tests_properties(optimizations PROPERTIES TIMEOUT 10)
+add_dependencies(diff_tests diff)
 
-add_executable(test_partials test_partials.c)
-target_link_libraries(test_partials PRIVATE differentiator project_warnings)
-add_test(NAME partials COMMAND test_partials)
-
-add_test(NAME partial_cli COMMAND diff -e "x*y" --var x)
-set_tests_properties(partial_cli PROPERTIES PASS_REGULAR_EXPRESSION "^y")
-
-add_executable(test_latex test_latex.c)
-target_link_libraries(test_latex PRIVATE differentiator project_warnings)
-add_test(NAME latex COMMAND test_latex)
-
-add_test(NAME latex_cli COMMAND diff --latex -e "\\sqrt{x}")
-set_tests_properties(latex_cli PROPERTIES PASS_REGULAR_EXPRESSION "frac.*cdot.*sqrt")
-
-add_executable(test_dump_api test_dump_api.c)
-target_link_libraries(test_dump_api PRIVATE differentiator project_warnings)
-
-add_test(NAME dumps COMMAND ${CMAKE_COMMAND}
-    -DDIFF_EXECUTABLE=$<TARGET_FILE:diff>
-    -DAPI_TEST=$<TARGET_FILE:test_dump_api>
-    -DEXPECT_DUMPS=$<CONFIG:Debug>
-    -P ${CMAKE_CURRENT_SOURCE_DIR}/test_dumps.cmake)
-
-if(Python3_Interpreter_FOUND)
-    add_test(NAME cli_io COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/test_cli.py $<TARGET_FILE:diff>)
-endif()
-
+# Keep linker wrappers out of the other tests.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    add_executable(test_io test_io.c ../cli/io.c)
-    target_include_directories(test_io PRIVATE ../cli)
-    target_link_libraries(test_io PRIVATE project_warnings)
-    target_link_options(test_io PRIVATE
-        -Wl,--wrap=read -Wl,--wrap=write -Wl,--wrap=fsync -Wl,--wrap=close)
-    add_test(NAME io_failures COMMAND test_io)
+    add_diff_tests(io_tests test_io.cpp ../cli/io.c)
+
+    target_include_directories(io_tests PRIVATE "${PROJECT_SOURCE_DIR}/cli")
+    target_link_options(io_tests PRIVATE
+        LINKER:--wrap=read,--wrap=write,--wrap=fsync,--wrap=close
+    )
 endif()
