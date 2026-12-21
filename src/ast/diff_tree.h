@@ -17,7 +17,7 @@ typedef struct {
     size_t size;
 } DiffTree;
 
-DiffTree* DiffTreeCtor();
+DiffTree* DiffTreeCtor(void);
 DiffNode* DiffNodeCtor(DiffNode* left, DiffNode* right, DiffNode* parent, TokenType token_type, ...);
 DiffNode* DiffNodeDtor(DiffNode* node);
 DiffTree* DiffTreeDtor(DiffTree* tree);
@@ -25,9 +25,5 @@ DiffTree* DiffTreeDtor(DiffTree* tree);
 DiffNode* DiffTreeCopySubtree(DiffNode* node);
 DiffNode* DiffTreeDeleteSubtree(DiffNode* node);
 void      DiffTreeUpdateSize(DiffTree* tree);
-
-#ifdef DEBUG
-int       DiffTreeDump(DiffTree* tree, const char* dump_file_name);
-#endif /* DEBUG */
 
 #endif /* DIFF_TREE_H */

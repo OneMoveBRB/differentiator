@@ -266,7 +266,9 @@ static bool DoubleHT_Rehash(DoubleHT* ht) {
     assert( ht != NULL );
 
     Slot* old_slots = ht->slots;
+#ifndef NDEBUG
     size_t old_size = ht->size;
+#endif
     size_t old_capacity = ht->capacity;
 
     size_t new_capacity = ht->capacity * kExpansionCoefficient;

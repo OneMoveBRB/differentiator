@@ -1,9 +1,10 @@
-#include "differentiator/diff_math/differentiation.h"
+#include "backend/differentiation.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <assert.h>
 
-#include "differentiator/dsl.h"
+#include "ast/dsl.h"
 
 static DiffNode* DifferentiateNode(DiffNode* node);
 
@@ -16,7 +17,9 @@ DiffTree* DifferentiateTree(DiffTree* tree) {
     }
 
     new_tree->root = DifferentiateNode(tree->root);
-    DiffTreeUpdateSize(tree);
+    if (new_tree->root == NULL) return DiffTreeDtor(new_tree);
+
+    DiffTreeUpdateSize(new_tree);
 
     return new_tree;
 }
@@ -24,25 +27,34 @@ DiffTree* DifferentiateTree(DiffTree* tree) {
 static DiffNode* DifferentiateNode(DiffNode* node) {
     if (node == NULL) return NULL;
 
-    if (node->data.type == TOKEN_TYPE_VARIABLE) { return CONSTANT(1.0); }
-    if (node->data.type == TOKEN_TYPE_CONSTANT) { return CONSTANT(0.0); }
+    if (node->data.type == TOKEN_TYPE_VARIABLE) {
+        return CONSTANT(1.0);
+    }
+    if (node->data.type == TOKEN_TYPE_CONSTANT) {
+        return CONSTANT(0.0);
+    }
 
     assert( node->data.type == TOKEN_TYPE_OPERATION );
 
     switch (node->data.operation) {
-    case OPERATION_TYPE_ADD: 
+    case OPERATION_TYPE_ADD:
         return ADD(dL, dR);
 
     case OPERATION_TYPE_SUB:
         return SUB(dL, dR);
-    
+
     case OPERATION_TYPE_MUL:
         return ADD(MUL(dL, cR), MUL(cL, dR));
-    
+
     case OPERATION_TYPE_DIV:
         return DIV(SUB(MUL(dL, cR), MUL(cL, dR)), POW(cR, CONSTANT(2.0)));
 
     case OPERATION_TYPE_POW:
+        if (node->right->data.type == TOKEN_TYPE_CONSTANT) {
+            double n = node->right->data.constant;
+            if (n == 0.0) return CONSTANT(0.0);
+            return MUL(MUL(CONSTANT(n), POW(cL, CONSTANT(n - 1.0))), dL);
+        }
         return MUL(POW(cL, cR), ADD(MUL(dR, LN(cL)), MUL(DIV(cR, cL), dL)));
 
     case OPERATION_TYPE_SQRT:
@@ -52,8 +64,7 @@ static DiffNode* DifferentiateNode(DiffNode* node) {
         return DIV(dR, cR);
 
     case OPERATION_TYPE_LOG:
-        // TODO
-        assert(0);
+        return DIV(dR, MUL(cR, CONSTANT(log(10.0))));
 
     case OPERATION_TYPE_SIN:
         return MUL(COS(cR), dR);
@@ -63,7 +74,7 @@ static DiffNode* DifferentiateNode(DiffNode* node) {
 
     case OPERATION_TYPE_TAN:
         return DIV(dR, POW(COS(cR), CONSTANT(2.0)));
-    
+
     case OPERATION_TYPE_COT:
         return SUB(CONSTANT(0.0), DIV(dR, POW(SIN(cR), CONSTANT(2.0))));
 
@@ -90,7 +101,7 @@ static DiffNode* DifferentiateNode(DiffNode* node) {
 
     case OPERATION_TYPE_ACOT:
         return SUB(CONSTANT(0.0), DIV(dR, ADD(CONSTANT(1.0), POW(cR, CONSTANT(2.0)))));
-    
+
     default:
         assert(0);
     }

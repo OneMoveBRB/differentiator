@@ -19,6 +19,7 @@ static StackErr StackRealloc(Stack* stack);
 static void*    MovePtr(void* base, size_t i, size_t element_size);
 
 Stack* StackCtor(size_t capacity, size_t element_size, const char* name) {
+    (void)name;
     if (capacity > kCapacityUpperLimit || element_size == 0) {
         return NULL;
     }
