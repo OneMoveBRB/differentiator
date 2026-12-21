@@ -2,12 +2,13 @@
 #define TOKEN_DEF_H
 
 typedef enum {
-    TOKEN_TYPE_UNDEFINED,
-    TOKEN_TYPE_OPERATION,
-    TOKEN_TYPE_VARIABLE,
-    TOKEN_TYPE_CONSTANT,
-    TOKEN_TYPE_BRACKET,
-    TOKEN_TYPE_COMMA
+    TOKEN_TYPE_UNDEFINED       = 0,
+    TOKEN_TYPE_OPERATION       = 1,
+    TOKEN_TYPE_VARIABLE        = 2,
+    TOKEN_TYPE_CONSTANT        = 3,
+    TOKEN_TYPE_BRACKET         = 4,
+    TOKEN_TYPE_COMMA           = 5,
+    TOKEN_TYPE_NULL_TERMINATOR = 6
 } TokenType;
 
 typedef enum {
@@ -34,7 +35,7 @@ typedef struct {
         char*         variable;
         double        constant;
         OperationType operation;
-
+        BracketType   bracket;
     };
 } Token;
 
