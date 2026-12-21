@@ -1,28 +1,32 @@
 #include "middleend/optimizations.h"
 
 #include <math.h>
+#include <stdbool.h>
 #include <assert.h>
 
+#include "common/error.h"
 #include "ast/dsl.h"
+#include "middleend/algebra.h"
 
 #define IS_EQUAL(ptr, val) (ptr->data.type == TOKEN_TYPE_CONSTANT && ptr->data.constant == (val))
 
-static DiffNode* DiffNodeOptimization(DiffNode* node);
+static DiffNode* DiffNodeOptimization(DiffNode* node, bool* changed);
 static DiffNode* FoldConstants(DiffNode* node);
 
 void OptimizeTree(DiffTree* tree) {
     assert( tree != NULL );
 
-    size_t old_tree_size = 0;
+    bool changed = false;
 
     do {
-        old_tree_size = tree->size;
-        tree->root = DiffNodeOptimization(tree->root);
-        DiffTreeUpdateSize(tree);
-    } while (old_tree_size != tree->size);
+        changed = false;
+        tree->root = DiffNodeOptimization(tree->root, &changed);
+    } while (changed);
+
+    DiffTreeUpdateSize(tree);
 }
 
-static DiffNode* DiffNodeOptimization(DiffNode* node) {
+static DiffNode* DiffNodeOptimization(DiffNode* node, bool* changed) {
     assert( node != NULL );
 
     if (node->data.type != TOKEN_TYPE_OPERATION) {
@@ -33,22 +37,40 @@ static DiffNode* DiffNodeOptimization(DiffNode* node) {
     TokenType right_type = TOKEN_TYPE_UNDEFINED;
 
     if (node->left != NULL) {
-        node->left = DiffNodeOptimization(node->left);
+        node->left = DiffNodeOptimization(node->left, changed);
         left_type = node->left->data.type;
     }
 
     if (node->right != NULL) {
-        node->right = DiffNodeOptimization(node->right);
+        node->right = DiffNodeOptimization(node->right, changed);
         right_type = node->right->data.type;
+    }
+
+    OperationType operation = node->data.operation;
+    if (   (   operation == OPERATION_TYPE_DIV
+            || operation == OPERATION_TYPE_COT
+            || operation == OPERATION_TYPE_COTH)
+        && IS_EQUAL(node->right, 0.0)) {
+        DiffSetError(DIFF_DOMAIN_ERROR, DIFF_NO_POSITION, "Division by zero");
+        return node;
     }
 
     if ((left_type == TOKEN_TYPE_UNDEFINED || left_type == TOKEN_TYPE_CONSTANT) &&
         right_type == TOKEN_TYPE_CONSTANT) {
         DiffNode* result = FoldConstants(node);
-        if (result == NULL || !isfinite(result->data.constant)) {
+        if (result == NULL) return node;
+        if (!isfinite(result->data.constant)) {
+            if (isnan(result->data.constant) || node->data.operation == OPERATION_TYPE_LN
+                || node->data.operation == OPERATION_TYPE_LOG || IS_EQUAL(node->right, 0.0)
+                || (node->left != NULL && IS_EQUAL(node->left, 0.0))) {
+                DiffSetError(DIFF_DOMAIN_ERROR, DIFF_NO_POSITION, "Undefined constant expression");
+            } else {
+                DiffSetError(DIFF_RANGE_ERROR, DIFF_NO_POSITION, "Constant expression out of range");
+            }
             DiffNodeDtor(result);
             return node;
         }
+        *changed = true;
         DiffTreeDeleteSubtree(node);
         return result;
     }
@@ -87,7 +109,13 @@ static DiffNode* DiffNodeOptimization(DiffNode* node) {
         break;
     }
 
+    if (result == NULL) {
+        result = SimplifyAlgebra(node);
+    }
+
     if (result == NULL) return node;
+
+    *changed = true;
 
     if (result == left) node->left = NULL;
     if (result == right) node->right = NULL;
@@ -122,6 +150,9 @@ static DiffNode* FoldConstants(DiffNode* node) {
 
     case OPERATION_TYPE_POW:
         return CONSTANT(pow(left_const, right_const));
+
+    case OPERATION_TYPE_EXP:
+        return CONSTANT(exp(right_const));
 
     case OPERATION_TYPE_SQRT:
         return CONSTANT(sqrt(right_const));

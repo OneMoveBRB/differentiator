@@ -1,4 +1,5 @@
 #include "ast/diff_tree.h"
+#include "common/error.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +18,7 @@
 DiffTree* DiffTreeCtor(void) {
     DiffTree* tree = (DiffTree*)calloc(1, sizeof(DiffTree));
     if (tree == NULL) {
+        DiffSetError(DIFF_MEMORY_ERROR, DIFF_NO_POSITION, "Cannot allocate expression tree");
         return NULL;
     }
 
@@ -26,6 +28,7 @@ DiffTree* DiffTreeCtor(void) {
 DiffNode* DiffNodeCtor(DiffNode* left, DiffNode* right, DiffNode* parent, TokenType token_type, ...) {
     DiffNode* node = (DiffNode*)calloc(1, sizeof(DiffNode));
     if (node == NULL) {
+        DiffSetError(DIFF_MEMORY_ERROR, DIFF_NO_POSITION, "Cannot allocate expression tree");
         DiffTreeDeleteSubtree(left);
         DiffTreeDeleteSubtree(right);
         return NULL;
@@ -53,6 +56,7 @@ DiffNode* DiffNodeCtor(DiffNode* left, DiffNode* right, DiffNode* parent, TokenT
         const char* name = va_arg(args, const char*);
         node->data.variable = malloc(strlen(name) + 1);
         if (node->data.variable == NULL) {
+            DiffSetError(DIFF_MEMORY_ERROR, DIFF_NO_POSITION, "Cannot allocate expression tree");
             va_end(args);
             free(node);
             return NULL;

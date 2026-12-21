@@ -1,14 +1,15 @@
 #ifndef TOKEN_DEF_H
 #define TOKEN_DEF_H
 
+#include <stddef.h>
+
 typedef enum {
-    TOKEN_TYPE_UNDEFINED       = 0,
-    TOKEN_TYPE_OPERATION       = 1,
-    TOKEN_TYPE_VARIABLE        = 2,
-    TOKEN_TYPE_CONSTANT        = 3,
-    TOKEN_TYPE_BRACKET         = 4,
-    TOKEN_TYPE_COMMA           = 5,
-    TOKEN_TYPE_NULL_TERMINATOR = 6
+#define TOKEN_TYPE(token_id, token_enum)       \
+    token_enum = token_id,
+
+#include "token_types.inc"
+
+#undef TOKEN_TYPE
 } TokenType;
 
 typedef enum {
@@ -21,7 +22,7 @@ typedef enum {
 } OperationType;
 
 typedef enum {
-#define BRACKET(br_id, br_name, br_enum)       \
+#define BRACKET(br_id, br_command, br_symbol, br_enum) \
     br_enum = br_id,
 
 #include "token_brackets.inc"
@@ -37,6 +38,7 @@ typedef struct {
         OperationType operation;
         BracketType   bracket;
     };
+    size_t position;
 } Token;
 
 #endif /* TOKEN_DEF_H */

@@ -1,8 +1,8 @@
 #ifndef DSL_H
 #define DSL_H
 
-#define dL DifferentiateNode(node->left)
-#define dR DifferentiateNode(node->right)
+#define dL DifferentiateNode(node->left, variable)
+#define dR DifferentiateNode(node->right, variable)
 #define cL DiffTreeCopySubtree(node->left)
 #define cR DiffTreeCopySubtree(node->right)
 

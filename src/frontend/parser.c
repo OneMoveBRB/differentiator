@@ -1,26 +1,12 @@
 #include "frontend/parser.h"
 
-#include <math.h>
-#include <stdlib.h>
-#include <string.h>
-#include <ctype.h>
 #include <assert.h>
+#include <string.h>
 
+#include "frontend/lexer.h"
+#include "common/error.h"
 #include "ast/dsl.h"
-#include "ast/tokens/token_def.h"
 #include "dyn_arr/dyn_arr.h"
-
-#define SKIP_SPACES(file_buffer, offset)                \
-    while (isspace((unsigned char)file_buffer[offset])) { ++offset; }
-
-static const size_t kMaxTokens = 512;
-
-static Token*    LexicalAnalysis(const char* file_buffer);
-static LexStatus LexParseBrackets(const char* file_buffer, size_t* offset, Token** tokens);
-static LexStatus LexParseOperations(const char* file_buffer, size_t* offset, Token** tokens);
-static LexStatus LexParseVariable(const char* file_buffer, size_t* offset, Token** tokens);
-static LexStatus LexParseConstant(const char* file_buffer, size_t* offset, Token** tokens);
-static LexStatus LexParseComma(const char* file_buffer, size_t* offset, Token** tokens);
 
 static DiffTree* SyntacticAnalysis(Token* tokens);
 static DiffNode* GetAddSub(Token* tokens, size_t* tokens_idx);
@@ -32,9 +18,8 @@ static DiffNode* GetFunc(Token* tokens, size_t* token_idx);
 static DiffNode* GetVar(Token* tokens, size_t* token_idx);
 static DiffNode* GetConst(Token* tokens, size_t* token_idx);
 static inline size_t NextTokenIdx(size_t token_idx);
-static inline void TokenDtor(Token* token);
 
-DiffTree* ParseFileBuffer(const char* file_buffer) {
+DiffTree* ParseFileBuffer(const char* file_buffer, bool single_variable) {
     assert( file_buffer != NULL );
 
     Token* tokens = LexicalAnalysis(file_buffer);
@@ -44,182 +29,25 @@ DiffTree* ParseFileBuffer(const char* file_buffer) {
 
     DiffTree* tree = SyntacticAnalysis(tokens);
 
-    DYNARR_DTOR(tokens, TokenDtor);
+    if (tree != NULL && single_variable) {
+        const char* variable = NULL;
+        for (size_t i = 0; i < DYNARR_SIZE_U(tokens); i++) {
+            if (tokens[i].type != TOKEN_TYPE_VARIABLE) continue;
+
+            if (variable == NULL) {
+                variable = tokens[i].variable;
+            } else if (strcmp(variable, tokens[i].variable) != 0) {
+                DiffSetError(DIFF_AMBIGUOUS_VARIABLE, tokens[i].position,
+                             "Multiple variables, specify the differentiation variable");
+                tree = DiffTreeDtor(tree);
+                break;
+            }
+        }
+    }
+
+    DestroyTokens(tokens);
 
     return tree;
-}
-
-// ----------------------------------- Lexer -----------------------------------
-
-static Token* LexicalAnalysis(const char* file_buffer) {
-    assert( file_buffer != NULL );
-
-    size_t offset = 0;
-    Token* tokens = NULL;
-
-    LexStatus status = LEX_UNDEF;
-    while (file_buffer[offset] != '\0') {
-        SKIP_SPACES(file_buffer, offset);
-
-        if (file_buffer[offset] == '\0') break;
-        if (DYNARR_SIZE_U(tokens) >= kMaxTokens) {
-            DYNARR_DTOR(tokens, TokenDtor);
-            return NULL;
-        }
-
-        if (!DYNARR_MAY_BE_GROW(tokens, 1)) {
-            DYNARR_DTOR(tokens, TokenDtor);
-            return NULL;
-        }
-
-        status = LexParseBrackets(file_buffer, &offset, &tokens);
-        if (status == LEX_SUCCESS) continue;
-
-        status = LexParseOperations(file_buffer, &offset, &tokens);
-        if (status == LEX_SUCCESS) continue;
-
-        status = LexParseVariable(file_buffer, &offset, &tokens);
-        if (status == LEX_SUCCESS) continue;
-
-        status = LexParseConstant(file_buffer, &offset, &tokens);
-        if (status == LEX_SUCCESS) continue;
-
-        status = LexParseComma(file_buffer, &offset, &tokens);
-        if (status == LEX_SUCCESS) continue;
-
-        DYNARR_DTOR(tokens, TokenDtor);
-        return NULL;
-    }
-
-    if (!DYNARR_PUSH(tokens, ((Token){TOKEN_TYPE_NULL_TERMINATOR, {0}}))) {
-        DYNARR_DTOR(tokens, TokenDtor);
-        return NULL;
-    }
-
-    return tokens;
-}
-
-static LexStatus LexParseBrackets(const char* file_buffer, size_t* offset, Token** tokens) {
-    assert( file_buffer != NULL );
-
-    Token  br_token     = {0};
-    size_t br_name_size = 0;
-
-#define BRACKET(br_id, br_name, br_enum)                                                        \
-    br_name_size = strlen(br_name);                                                             \
-    if (   br_id != 0                                                                           \
-        && strncmp(&file_buffer[*offset], br_name, br_name_size) == 0) {                        \
-        br_token = (Token){TOKEN_TYPE_BRACKET, {.bracket = br_enum}};                           \
-        if (!DYNARR_PUSH(*tokens, br_token)) return LEX_FAILURE;                                \
-        *offset += br_name_size;                                                                \
-        return LEX_SUCCESS;                                                                     \
-    }
-
-#include "ast/tokens/token_brackets.inc"
-
-#undef BRACKET
-
-    return LEX_FAILURE;
-}
-
-static LexStatus LexParseOperations(const char* file_buffer, size_t* offset, Token** tokens) {
-    assert( file_buffer != NULL );
-
-    Token  op_token     = {0};
-    size_t op_name_size = 0;
-
-#define OPERATION(op_id, op_name, op_enum)                                                      \
-    op_name_size = strlen(op_name);                                                             \
-    if (   op_id != 0                                                                           \
-        && strncmp(&file_buffer[*offset], op_name, op_name_size) == 0                           \
-        && (!isalpha((unsigned char)op_name[0])                                                 \
-            || (!isalnum((unsigned char)file_buffer[*offset + op_name_size])                    \
-                && file_buffer[*offset + op_name_size] != '_'))) {                              \
-        op_token = (Token){TOKEN_TYPE_OPERATION, {.operation = op_enum}};                       \
-        if (!DYNARR_PUSH(*tokens, op_token)) return LEX_FAILURE;                                \
-        *offset += op_name_size;                                                                \
-        return LEX_SUCCESS;                                                                     \
-    }
-
-#include "ast/tokens/token_operations.inc"
-
-#undef OPERATION
-
-    return LEX_FAILURE;
-}
-
-static LexStatus LexParseVariable(const char* file_buffer, size_t* offset, Token** tokens) {
-    assert( file_buffer != NULL );
-
-    size_t offset_begin = *offset;
-    size_t offset_iter  = offset_begin;
-
-    if (!isalpha((unsigned char)file_buffer[offset_iter]) && file_buffer[offset_iter] != '_') {
-        return LEX_FAILURE;
-    }
-
-    ++offset_iter;
-
-    while (isalnum((unsigned char)file_buffer[offset_iter]) || file_buffer[offset_iter] == '_') {
-        ++offset_iter;
-    }
-
-    size_t name_size = offset_iter - offset_begin;
-    char*  variable  = (char*)calloc(name_size + 1, sizeof(char));
-    if (variable == NULL) {
-        return LEX_FAILURE;
-    }
-
-    memcpy(variable, file_buffer + offset_begin, name_size);
-
-    if (!DYNARR_PUSH(*tokens, ((Token){TOKEN_TYPE_VARIABLE, {.variable = variable}}))) {
-        free(variable);
-        return LEX_FAILURE;
-    }
-
-    *offset = offset_iter;
-
-    return LEX_SUCCESS;
-}
-
-static LexStatus LexParseConstant(const char* file_buffer, size_t* offset, Token** tokens) {
-    assert( file_buffer != NULL );
-
-    size_t offset_begin = *offset;
-
-    if (!isdigit((unsigned char)file_buffer[offset_begin]) && file_buffer[offset_begin] != '.') {
-        return LEX_FAILURE;
-    }
-
-    char*  end_of_constant_str = NULL;
-    double constant            = strtod(file_buffer + offset_begin, &end_of_constant_str);
-    if (end_of_constant_str == file_buffer + offset_begin || !isfinite(constant)) {
-        return LEX_FAILURE;
-    }
-
-    if (!DYNARR_PUSH(*tokens, ((Token){TOKEN_TYPE_CONSTANT, {.constant = constant}}))) {
-        return LEX_FAILURE;
-    }
-
-    *offset = (size_t)(end_of_constant_str - file_buffer);
-
-    return LEX_SUCCESS;
-}
-
-static LexStatus LexParseComma(const char* file_buffer, size_t* offset, Token** tokens) {
-    assert( file_buffer != NULL );
-
-    if (file_buffer[*offset] != ',') {
-        return LEX_FAILURE;
-    }
-
-    if (!DYNARR_PUSH(*tokens, ((Token){TOKEN_TYPE_COMMA, {0}}))) {
-        return LEX_FAILURE;
-    }
-
-    ++(*offset);
-
-    return LEX_SUCCESS;
 }
 
 // ----------------------------------- Syntax -----------------------------------
@@ -227,15 +55,9 @@ static LexStatus LexParseComma(const char* file_buffer, size_t* offset, Token** 
 static DiffTree* SyntacticAnalysis(Token* tokens) {
     assert( tokens != NULL );
 
-    const char* variable = NULL;
-    for (size_t i = 0; i < DYNARR_SIZE_U(tokens); i++) {
-        if (tokens[i].type != TOKEN_TYPE_VARIABLE) continue;
-
-        if (variable == NULL) {
-            variable = tokens[i].variable;
-        } else if (strcmp(variable, tokens[i].variable) != 0) {
-            return NULL;
-        }
+    if (tokens[0].type == TOKEN_TYPE_NULL_TERMINATOR) {
+        DiffSetError(DIFF_INVALID_INPUT, tokens[0].position, "Empty expression");
+        return NULL;
     }
 
     DiffTree* tree = DiffTreeCtor();
@@ -247,6 +69,7 @@ static DiffTree* SyntacticAnalysis(Token* tokens) {
 
     tree->root = GetAddSub(tokens, &tokens_idx);
     if (tree->root == NULL || tokens[tokens_idx].type != TOKEN_TYPE_NULL_TERMINATOR) {
+        DiffSetError(DIFF_SYNTAX_ERROR, tokens[tokens_idx].position, "Unexpected token");
         return DiffTreeDtor(tree);
     }
 
@@ -282,6 +105,35 @@ static DiffNode* GetAddSub(Token* tokens, size_t* tokens_idx) {
     return res_node;
 }
 
+static bool IsBracket(Token token, BracketType bracket) {
+    return token.type == TOKEN_TYPE_BRACKET && token.bracket == bracket;
+}
+
+static bool IsOpening(Token token) {
+    return    IsBracket(token, BRACKET_TYPE_OPEN)
+           || IsBracket(token, BRACKET_TYPE_BRACE_OPEN)
+           || IsBracket(token, BRACKET_TYPE_SQUARE_OPEN)
+           || IsBracket(token, BRACKET_TYPE_LEFT_ROUND)
+           || IsBracket(token, BRACKET_TYPE_LEFT_SQUARE);
+}
+
+static bool ImplicitProduct(Token previous, Token next) {
+    if (   next.type == TOKEN_TYPE_PI
+        || next.type == TOKEN_TYPE_FRACTION
+        || next.type == TOKEN_TYPE_FUNCTION
+        || next.type == TOKEN_TYPE_LOG_BASE) return true;
+
+    if (IsBracket(next, BRACKET_TYPE_LEFT_ROUND) || IsBracket(next, BRACKET_TYPE_LEFT_SQUARE)) {
+        return true;
+    }
+
+    if (previous.type != TOKEN_TYPE_CONSTANT && previous.type != TOKEN_TYPE_PI
+        && previous.type != TOKEN_TYPE_BRACKET) return false;
+
+    return    IsOpening(next) || next.type == TOKEN_TYPE_VARIABLE
+           || (next.type == TOKEN_TYPE_OPERATION && next.operation > OPERATION_TYPE_POW);
+}
+
 static DiffNode* GetMulDiv(Token* tokens, size_t* tokens_idx) {
     assert( tokens != NULL );
 
@@ -292,11 +144,18 @@ static DiffNode* GetMulDiv(Token* tokens, size_t* tokens_idx) {
 
     DiffNode*     right_node = NULL;
     OperationType operation  = OPERATION_TYPE_UNDEF;
-    while (tokens[cur_token_idx].type                         == TOKEN_TYPE_OPERATION
-            && ((operation = tokens[cur_token_idx].operation) == OPERATION_TYPE_MUL
-                ||                                  operation == OPERATION_TYPE_DIV)) {
+    while (true) {
+        Token next = tokens[cur_token_idx];
+        if (   next.type == TOKEN_TYPE_OPERATION
+            && (next.operation == OPERATION_TYPE_MUL || next.operation == OPERATION_TYPE_DIV)) {
+            operation = next.operation;
+            cur_token_idx = NextTokenIdx(cur_token_idx);
+        } else if (ImplicitProduct(tokens[cur_token_idx - 1], next)) {
+            operation = OPERATION_TYPE_MUL;
+        } else {
+            break;
+        }
 
-        cur_token_idx = NextTokenIdx(cur_token_idx);
         right_node = GetUnary(tokens, &cur_token_idx);
         if (right_node == NULL) return DiffTreeDeleteSubtree(res_node);
 
@@ -357,88 +216,135 @@ static DiffNode* GetPow(Token* tokens, size_t* tokens_idx) {
     return res_node;
 }
 
-static DiffNode* GetPrimary(Token* tokens, size_t* tokens_idx) {
-    assert( tokens != NULL );
-
-    DiffNode* res_node = NULL;
-    if ((res_node = GetConst(tokens, tokens_idx)) != NULL) {
-        return res_node;
-    }
-
-    if ((res_node = GetFunc(tokens, tokens_idx)) != NULL) {
-        return res_node;
-    }
-
-    if ((res_node = GetVar(tokens, tokens_idx)) != NULL) {
-        return res_node;
-    }
-
+static DiffNode* GetGroup(Token* tokens, size_t* tokens_idx) {
     size_t cur_token_idx = *tokens_idx;
+    Token  open          = tokens[cur_token_idx];
 
-    if (   tokens[cur_token_idx].type    == TOKEN_TYPE_BRACKET
-        && tokens[cur_token_idx].bracket == BRACKET_TYPE_OPEN) {
-        cur_token_idx = NextTokenIdx(cur_token_idx);
-    } else {
-        return NULL;
-    }
+    BracketType close = BRACKET_TYPE_CLOSE;
+    if (IsBracket(open, BRACKET_TYPE_LEFT_ROUND))  close = BRACKET_TYPE_RIGHT_ROUND;
+    if (IsBracket(open, BRACKET_TYPE_LEFT_SQUARE)) close = BRACKET_TYPE_RIGHT_SQUARE;
+    if (IsBracket(open, BRACKET_TYPE_BRACE_OPEN))  close = BRACKET_TYPE_BRACE_CLOSE;
+    if (IsBracket(open, BRACKET_TYPE_SQUARE_OPEN)) close = BRACKET_TYPE_SQUARE_CLOSE;
 
-    res_node = GetAddSub(tokens, &cur_token_idx);
+    cur_token_idx = NextTokenIdx(cur_token_idx);
+    DiffNode* res_node = GetAddSub(tokens, &cur_token_idx);
     if (res_node == NULL) return NULL;
 
-    if (   tokens[cur_token_idx].type    == TOKEN_TYPE_BRACKET
-        && tokens[cur_token_idx].bracket == BRACKET_TYPE_CLOSE) {
-        cur_token_idx = NextTokenIdx(cur_token_idx);
-    } else {
+    if (!IsBracket(tokens[cur_token_idx], close)) {
+        DiffSetError(DIFF_SYNTAX_ERROR, tokens[cur_token_idx].position, "Missing or mismatched closing delimiter");
         return DiffTreeDeleteSubtree(res_node);
     }
 
-    *tokens_idx = cur_token_idx;
+    *tokens_idx = NextTokenIdx(cur_token_idx);
 
     return res_node;
+}
+
+static DiffNode* GetBracedArgument(Token* tokens, size_t* tokens_idx) {
+    if (!IsBracket(tokens[*tokens_idx], BRACKET_TYPE_BRACE_OPEN)) {
+        DiffSetError(DIFF_SYNTAX_ERROR, tokens[*tokens_idx].position, "Expected argument in braces");
+        return NULL;
+    }
+
+    return GetGroup(tokens, tokens_idx);
+}
+
+static DiffNode* GetFraction(Token* tokens, size_t* tokens_idx) {
+    size_t cur_token_idx = NextTokenIdx(*tokens_idx);
+
+    DiffNode* numerator = GetBracedArgument(tokens, &cur_token_idx);
+    if (numerator == NULL) return NULL;
+
+    DiffNode* denominator = GetBracedArgument(tokens, &cur_token_idx);
+    if (denominator == NULL) return DiffTreeDeleteSubtree(numerator);
+
+    *tokens_idx = cur_token_idx;
+
+    return DIV(numerator, denominator);
+}
+
+static DiffNode* GetPrimary(Token* tokens, size_t* tokens_idx) {
+    assert( tokens != NULL );
+
+    Token token = tokens[*tokens_idx];
+    if (IsOpening(token)) return GetGroup(tokens, tokens_idx);
+
+    switch (token.type) {
+    case TOKEN_TYPE_PI:
+    case TOKEN_TYPE_CONSTANT:
+        return GetConst(tokens, tokens_idx);
+
+    case TOKEN_TYPE_VARIABLE:
+        return GetVar(tokens, tokens_idx);
+
+    case TOKEN_TYPE_FRACTION:
+        return GetFraction(tokens, tokens_idx);
+
+    case TOKEN_TYPE_OPERATION:
+        if (token.operation > OPERATION_TYPE_POW) return GetFunc(tokens, tokens_idx);
+        break;
+
+    case TOKEN_TYPE_FUNCTION:
+    case TOKEN_TYPE_LOG_BASE:
+        return GetFunc(tokens, tokens_idx);
+
+    default:
+        break;
+    }
+
+    DiffSetError(DIFF_SYNTAX_ERROR, token.position, "Expected number, variable, function or group");
+    return NULL;
 }
 
 static DiffNode* GetFunc(Token* tokens, size_t* token_idx) {
     assert( tokens != NULL );
 
-    size_t cur_token_idx = *token_idx;
+    Token  function      = tokens[*token_idx];
+    size_t cur_token_idx = NextTokenIdx(*token_idx);
+    Token  next          = tokens[cur_token_idx];
 
-    if (tokens[cur_token_idx].type != TOKEN_TYPE_OPERATION) {
-        return NULL;
+    bool indexed_root =    function.type == TOKEN_TYPE_FUNCTION
+                        && function.operation == OPERATION_TYPE_SQRT
+                        && IsBracket(next, BRACKET_TYPE_SQUARE_OPEN);
+
+    DiffNode* parameter = NULL;
+    if (indexed_root || function.type == TOKEN_TYPE_LOG_BASE) {
+        parameter = GetPrimary(tokens, &cur_token_idx);
+        if (parameter == NULL) return NULL;
+    } else if (   function.type == TOKEN_TYPE_FUNCTION
+               && next.type == TOKEN_TYPE_OPERATION && next.operation == OPERATION_TYPE_POW) {
+        cur_token_idx = NextTokenIdx(cur_token_idx);
+        parameter = GetPrimary(tokens, &cur_token_idx);
+        if (parameter == NULL) return NULL;
     }
-
-    OperationType operation = tokens[cur_token_idx].operation;
-
-    if (   operation == OPERATION_TYPE_ADD
-        || operation == OPERATION_TYPE_SUB
-        || operation == OPERATION_TYPE_MUL
-        || operation == OPERATION_TYPE_DIV
-        || operation == OPERATION_TYPE_POW) {
-        return NULL;
-    }
-
-    cur_token_idx = NextTokenIdx(cur_token_idx);
 
     DiffNode* expr_node = NULL;
-    if (   tokens[cur_token_idx].type    == TOKEN_TYPE_BRACKET
-        && tokens[cur_token_idx].bracket == BRACKET_TYPE_OPEN) {
-        cur_token_idx = NextTokenIdx(cur_token_idx);
+    if (indexed_root) {
+        expr_node = GetBracedArgument(tokens, &cur_token_idx);
+    } else if (IsOpening(tokens[cur_token_idx])) {
+        expr_node = GetGroup(tokens, &cur_token_idx);
+    } else if (function.type != TOKEN_TYPE_OPERATION) {
+        bool coefficient = tokens[cur_token_idx].type == TOKEN_TYPE_CONSTANT;
+        expr_node = GetUnary(tokens, &cur_token_idx);
+        if (expr_node != NULL && coefficient && tokens[cur_token_idx].type == TOKEN_TYPE_VARIABLE) {
+            DiffNode* factor = GetPow(tokens, &cur_token_idx);
+            expr_node = MUL(expr_node, factor);
+        }
     } else {
-        return NULL;
+        DiffSetError(DIFF_SYNTAX_ERROR, tokens[cur_token_idx].position, "Expected function argument in parentheses");
     }
 
-    expr_node = GetAddSub(tokens, &cur_token_idx);
-    if (expr_node == NULL) return NULL;
-
-    if (   tokens[cur_token_idx].type    == TOKEN_TYPE_BRACKET
-        && tokens[cur_token_idx].bracket == BRACKET_TYPE_CLOSE) {
-        cur_token_idx = NextTokenIdx(cur_token_idx);
-    } else {
-        return DiffTreeDeleteSubtree(expr_node);
-    }
+    if (expr_node == NULL) return DiffTreeDeleteSubtree(parameter);
 
     *token_idx = cur_token_idx;
 
-    return UNARY_OPERATION(expr_node, (int)operation);
+    if (indexed_root) return POW(expr_node, DIV(CONSTANT(1.0), parameter));
+    if (function.type == TOKEN_TYPE_LOG_BASE) return DIV(LN(expr_node), LN(parameter));
+
+    DiffNode* result = UNARY_OPERATION(expr_node, (int)function.operation);
+    if (parameter != NULL) return POW(result, parameter);
+
+    return result;
 }
 
 static DiffNode* GetVar(Token* tokens, size_t* token_idx) {
@@ -447,6 +353,12 @@ static DiffNode* GetVar(Token* tokens, size_t* token_idx) {
     size_t cur_token_idx = *token_idx;
 
     if (tokens[cur_token_idx].type != TOKEN_TYPE_VARIABLE) {
+        return NULL;
+    }
+
+    if (   tokens[cur_token_idx + 1].type    == TOKEN_TYPE_BRACKET
+        && tokens[cur_token_idx + 1].bracket == BRACKET_TYPE_OPEN) {
+        DiffSetError(DIFF_UNKNOWN_FUNCTION, tokens[cur_token_idx].position, "Unknown function");
         return NULL;
     }
 
@@ -459,7 +371,8 @@ static DiffNode* GetConst(Token* tokens, size_t* token_idx) {
 
     size_t cur_token_idx = *token_idx;
 
-    if (tokens[cur_token_idx].type != TOKEN_TYPE_CONSTANT) {
+    if (   tokens[cur_token_idx].type != TOKEN_TYPE_CONSTANT
+        && tokens[cur_token_idx].type != TOKEN_TYPE_PI) {
         return NULL;
     }
 
@@ -471,10 +384,3 @@ static inline size_t NextTokenIdx(size_t token_idx) {
     return token_idx + 1;
 }
 
-static inline void TokenDtor(Token* token) {
-    assert( token != NULL );
-
-    if (token->type == TOKEN_TYPE_VARIABLE) {
-        free(token->variable);
-    }
-}

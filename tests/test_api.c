@@ -13,6 +13,10 @@ static const char* const kTests[][2] = {
     {"2+3",           "0"},
     {"x^-2",          "((-2)*(x^(-3)))"},
     {"sin(x^2)",      "(cos((x^2))*(2*x))"},
+    {"x*x*x",         "(3*(x^2))"},
+    {"3*x^2+2*x^2",   "(10*x)"},
+    {"(2*x)*(3*x)",   "(12*x)"},
+    {"sin(x)^2+cos(x)^2", "0"},
     {"x+",            NULL},
     {"",              NULL},
     {"x y",           NULL},
@@ -30,7 +34,7 @@ int main(void) {
     for (size_t i = 0; i < sizeof(kTests) / sizeof(kTests[0]); i++) {
         const char* input    = kTests[i][0];
         const char* expected = kTests[i][1];
-        char*       result   = DiffExpression(input, 0);
+        char*       result   = DiffExpression(input, NULL, 0);
 
         if (   (expected == NULL && result != NULL)
             || (expected != NULL && (result == NULL || strcmp(expected, result) != 0))) {

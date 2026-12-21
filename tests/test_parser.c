@@ -37,7 +37,7 @@ static const ParserTest kTests[] = {
 };
 
 static bool CheckTree(const ParserTest* test) {
-    DiffTree* tree = ParseFileBuffer(test->input);
+    DiffTree* tree = ParseFileBuffer(test->input, false);
     if (tree == NULL) return test->expected == NULL;
 
     char* result = PrintExpression(tree->root);
