@@ -25,3 +25,19 @@ GetFunc  := [
 GetVar   := ['_', 'A'-'Z', 'a'-'z'] ('_', 'A'-'Z', 'a'-'z', '0'-'9')*
 GetConst := ['0'-'9']* ("." ['0'-'9']*)*
 ```
+
+## Example
+
+### Original
+
+![original](examples/original.svg)
+
+### Differentiated
+
+![differentiated](examples/differentiated.svg)
+
+
+### Optimized
+
+![optimized](examples/optimized.svg)
+
