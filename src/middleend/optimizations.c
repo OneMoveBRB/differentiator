@@ -65,7 +65,8 @@ static DiffNode* DiffNodeOptimization(DiffNode* node, bool* changed) {
                 || (node->left != NULL && IS_EQUAL(node->left, 0.0))) {
                 DiffSetError(DIFF_DOMAIN_ERROR, DIFF_NO_POSITION, "Undefined constant expression");
             } else {
-                DiffSetError(DIFF_RANGE_ERROR, DIFF_NO_POSITION, "Constant expression out of range");
+                DiffSetError(DIFF_RANGE_ERROR, DIFF_NO_POSITION,
+                             "Constant expression out of range");
             }
             DiffNodeDtor(result);
             return node;

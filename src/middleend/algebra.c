@@ -78,8 +78,10 @@ static DiffNode* SimplifySum(DiffNode* node) {
     DiffNode* right = node->right;
 
     if (node->data.operation == OPERATION_TYPE_ADD) {
-        if (   (   (IsTrigSquare(left, OPERATION_TYPE_SIN) && IsTrigSquare(right, OPERATION_TYPE_COS))
-                || (IsTrigSquare(left, OPERATION_TYPE_COS) && IsTrigSquare(right, OPERATION_TYPE_SIN)))
+        if (   (   (   IsTrigSquare(left,  OPERATION_TYPE_SIN)
+                    && IsTrigSquare(right, OPERATION_TYPE_COS))
+                || (   IsTrigSquare(left,  OPERATION_TYPE_COS)
+                    && IsTrigSquare(right, OPERATION_TYPE_SIN)))
             && EqualSubtrees(left->left->right, right->left->right)) {
             return CONSTANT(1.0);
         }
@@ -172,7 +174,8 @@ DiffNode* SimplifyAlgebra(DiffNode* node) {
 
     case OPERATION_TYPE_POW:
         if (IsIntegerPower(node) && IsIntegerPower(node->left)) {
-            return MakePower(node->left->left, node->left->right->data.constant * node->right->data.constant);
+            return MakePower(node->left->left,
+                             node->left->right->data.constant * node->right->data.constant);
         }
         break;
 

@@ -1,90 +1,175 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdbool.h>
+#include <signal.h>
+#include <getopt.h>
+#include <limits.h>
 
 #include "differentiator/differentiator.h"
+#include "io.h"
 
-enum { MAX_FILE_SIZE = 64 * 1024 };
+typedef struct {
+    const char* input;
+    const char* expression;
+    const char* output;
+    const char* variable;
+    DiffFormat  format;
+    DiffDump    dump;
+    bool        help;
+} Options;
 
-static bool ReadFile(const char* file_name, char* file_buffer);
+static const struct option kLongOptions[] = {
+    {"input",  required_argument, NULL, 'i'},
+    {"expr",   required_argument, NULL, 'e'},
+    {"output", required_argument, NULL, 'o'},
+    {"var",    required_argument, NULL, 'v'},
+    {"latex",  no_argument,       NULL, 'l'},
+    {"dump",   required_argument, NULL, 'd'},
+    {"help",   no_argument,       NULL, 'h'},
+    {NULL,     0,                 NULL,  0 }
+};
+
+static void PrintUsage(FILE* stream);
+static bool ParseOptions(int argc, char* argv[], Options* options);
+static void PrintDiffError(DiffError error);
 
 int main(int argc, char* argv[]) {
-    DiffFormat format = DIFF_FORMAT_TEXT;
-
-    bool dump_tree = false;
-    bool read_expr = false;
-
-    const char* variable = NULL;
-    const char* input    = NULL;
-
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--dump") == 0 && !dump_tree) {
-            dump_tree = true;
-        } else if (strcmp(argv[i], "--latex") == 0 && format == DIFF_FORMAT_TEXT) {
-            format = DIFF_FORMAT_LATEX;
-        } else if (strcmp(argv[i], "--var") == 0 && variable == NULL && i + 1 < argc) {
-            variable = argv[++i];
-        } else if (strcmp(argv[i], "-e") == 0 && input == NULL && i + 1 < argc) {
-            read_expr = true;
-            input = argv[++i];
-        } else if (argv[i][0] != '-' && input == NULL) {
-            input = argv[i];
-        } else {
-            goto usage;
-        }
+    Options options = {.format = DIFF_FORMAT_TEXT, .dump = DIFF_DUMP_NONE};
+    if (!ParseOptions(argc, argv, &options)) {
+        PrintUsage(stderr);
+        return 2;
     }
 
-    if (input == NULL) goto usage;
-
-    char file_buffer[MAX_FILE_SIZE + 1] = {0};
-
-    if (!read_expr) {
-        if (!ReadFile(input, file_buffer)) return 1;
-        input = file_buffer;
+    if (options.help) {
+        PrintUsage(stdout);
+        return 0;
     }
 
-    char* result = DiffExpressionWithFormat(input, variable, dump_tree, format);
-    if (result == NULL) {
-        DiffError error = DiffGetLastError();
-        fprintf(stderr, "%s", error.message);
-        if (error.position != DIFF_NO_POSITION) {
-            fprintf(stderr, " (byte %zu)", error.position);
-        }
-        if (error.code == DIFF_AMBIGUOUS_VARIABLE) {
-            fprintf(stderr, ". Use --var NAME");
-        }
-        fprintf(stderr, "\n");
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        perror("SIGPIPE");
         return 1;
     }
 
-    printf("%s\n", result);
+    char buffer[MAX_FILE_SIZE + 1];
+    if (options.expression == NULL) {
+        if (!ReadExpression(options.input, buffer)) return 1;
+        options.expression = buffer;
+    }
+
+    char* result = DiffExpressionWithDump(options.expression, options.variable,
+                                          options.format, options.dump);
+    if (result == NULL) {
+        PrintDiffError(DiffGetLastError());
+        return 1;
+    }
+
+    bool success = WriteResult(options.output, result);
     free(result);
 
-    return 0;
-
-usage:
-    fprintf(stderr, "Usage: diff [--latex] [--dump] [--var NAME] (FILE | -e EXPR)\n");
-    return 2;
+    return success ? 0 : 1;
 }
 
-static bool ReadFile(const char* file_name, char* file_buffer) {
-    FILE* fp = fopen(file_name, "rb");
-    if (fp == NULL) {
-        perror(file_name);
+static void PrintUsage(FILE* stream) {
+    fprintf(stream, "Usage: diff [-i FILE | -e EXPR] [-o FILE] [-v NAME] [-l] [-d N]\n"
+                    "  -i, --input FILE   Read from FILE (default: stdin until EOF)\n"
+                    "  -e, --expr EXPR    Read EXPR from the command line\n"
+                    "  -o, --output FILE  Write to FILE (default: stdout)\n"
+                    "  -v, --var NAME     Differentiate with respect to NAME\n"
+                    "  -l, --latex        Print LaTeX\n"
+                    "  -d, --dump N       Debug only: 0 all, 1 original, "
+                    "2 differentiated, 3 optimized\n"
+                    "  -h, --help         Show this help\n");
+}
+
+static bool ParseOptions(int argc, char* argv[], Options* options) {
+    bool seen[UCHAR_MAX + 1] = {false};
+    size_t option_count = 0;
+
+    opterr = 0;
+
+    while (true) {
+        const char* arg    = argv[optind];
+        int         index  = -1;
+        int         option = getopt_long(argc, argv, "+:i:e:o:v:ld:h", kLongOptions, &index);
+
+        if (option == -1) break;
+        if (option == ':') {
+            fprintf(stderr, "Missing argument for %s\n", arg);
+            return false;
+        }
+        if (option == '?') {
+            fprintf(stderr, "Unknown option or unexpected argument: %s\n", arg);
+            return false;
+        }
+
+        if (index >= 0 && strcspn(arg + 2, "=") != strlen(kLongOptions[index].name)) {
+            fprintf(stderr, "Unknown option: %s\n", arg);
+            return false;
+        }
+
+        if (seen[option]) {
+            fprintf(stderr, "Repeated option: -%c\n", option);
+            return false;
+        }
+        seen[option] = true;
+        ++option_count;
+
+        if (   optarg != NULL && optarg == argv[optind - 1]
+            && optarg[0] == '-' && optarg[1] != '\0'
+            && (option != 'e' || optarg[1] == '-')) {
+            fprintf(stderr, "Missing argument for -%c\n", option);
+            return false;
+        }
+
+        if ((option == 'i' || option == 'o') && optarg[0] == '\0') {
+            fprintf(stderr, "Empty file name for -%c\n", option);
+            return false;
+        }
+
+        switch (option) {
+        case 'i': options->input      = optarg;            break;
+        case 'e': options->expression = optarg;            break;
+        case 'o': options->output     = optarg;            break;
+        case 'v': options->variable   = optarg;            break;
+        case 'l': options->format     = DIFF_FORMAT_LATEX; break;
+        case 'h': options->help       = true;              break;
+
+        case 'd':
+            if (optarg[0] < '0' || optarg[0] > '3' || optarg[1] != '\0') {
+                fprintf(stderr, "Expected --dump number 0, 1, 2 or 3\n");
+                return false;
+            }
+            options->dump = (DiffDump)(optarg[0] - '0');
+            break;
+        }
+    }
+
+    if (optind < argc) {
+        fprintf(stderr, "Unexpected positional argument: %s\n", argv[optind]);
         return false;
     }
 
-    size_t read_cnt = fread(file_buffer, sizeof(char), MAX_FILE_SIZE + 1, fp);
-    bool   read_err = ferror(fp) != 0;
-    fclose(fp);
-
-    if (read_err || read_cnt > MAX_FILE_SIZE || memchr(file_buffer, '\0', read_cnt) != NULL) {
-        fprintf(stderr, "Expected text file up to 64 KiB\n");
+    if (options->help && (argc != 2 || option_count != 1)) {
+        fprintf(stderr, "Use --help on its own\n");
         return false;
     }
 
-    file_buffer[read_cnt] = '\0';
+    if (options->input != NULL && options->expression != NULL) {
+        fprintf(stderr, "--input and --expr are mutually exclusive\n");
+        return false;
+    }
 
     return true;
+}
+
+static void PrintDiffError(DiffError error) {
+    fprintf(stderr, "%s", error.message);
+    if (error.position != DIFF_NO_POSITION) {
+        fprintf(stderr, " (byte %zu)", error.position);
+    }
+
+    if (error.code == DIFF_AMBIGUOUS_VARIABLE) {
+        fprintf(stderr, ". Use --var NAME");
+    }
+    fprintf(stderr, "\n");
 }

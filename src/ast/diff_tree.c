@@ -25,7 +25,8 @@ DiffTree* DiffTreeCtor(void) {
     return tree;
 }
 
-DiffNode* DiffNodeCtor(DiffNode* left, DiffNode* right, DiffNode* parent, TokenType token_type, ...) {
+DiffNode* DiffNodeCtor(DiffNode* left, DiffNode* right, DiffNode* parent,
+                       TokenType token_type, ...) {
     DiffNode* node = (DiffNode*)calloc(1, sizeof(DiffNode));
     if (node == NULL) {
         DiffSetError(DIFF_MEMORY_ERROR, DIFF_NO_POSITION, "Cannot allocate expression tree");

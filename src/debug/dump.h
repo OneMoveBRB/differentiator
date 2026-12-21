@@ -6,9 +6,11 @@
 
 int DiffTreeDump(DiffTree* tree, const char* path);
 
-#define DIFF_TREE_DUMP(enabled, tree, path) ((enabled) && DiffTreeDump((tree), (path)))
+#define DIFF_TREE_DUMP(selection, stage, tree, path)             \
+    (((selection) == DIFF_DUMP_ALL || (selection) == (stage))    \
+        && DiffTreeDump((tree), (path)))
 #else
-#define DIFF_TREE_DUMP(enabled, tree, path) ((void)(enabled), 0)
+#define DIFF_TREE_DUMP(selection, stage, tree, path) ((void)(selection), 0)
 #endif /* DIFF_DEBUG */
 
 #endif /* DUMP_H */

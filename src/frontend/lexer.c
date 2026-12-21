@@ -168,17 +168,17 @@ static LexStatus LexParseOperations(const char* file_buffer, size_t* offset, Tok
     Token  op_token     = {0};
     size_t op_name_size = 0;
 
-#define OPERATION(op_id, op_name, op_enum)                                                          \
-    op_name_size = strlen(op_name);                                                                 \
-    if (   op_id != 0                                                                               \
-        && strncmp(&file_buffer[*offset], op_name, op_name_size) == 0                               \
-        && (!isalpha((unsigned char)op_name[0])                                                     \
-            || (!isalnum((unsigned char)file_buffer[*offset + op_name_size])                        \
-                && file_buffer[*offset + op_name_size] != '_'))) {                                  \
-        op_token = (Token){TOKEN_TYPE_OPERATION, {.operation = op_enum}, *offset};                  \
-        if (!DYNARR_PUSH(*tokens, op_token)) return LEX_FAILURE;                                    \
-        *offset += op_name_size;                                                                    \
-        return LEX_SUCCESS;                                                                         \
+#define OPERATION(op_id, op_name, op_enum)                                                      \
+    op_name_size = strlen(op_name);                                                             \
+    if (   op_id != 0                                                                           \
+        && strncmp(&file_buffer[*offset], op_name, op_name_size) == 0                           \
+        && (!isalpha((unsigned char)op_name[0])                                                 \
+            || (!isalnum((unsigned char)file_buffer[*offset + op_name_size])                    \
+                && file_buffer[*offset + op_name_size] != '_'))) {                              \
+        op_token = (Token){TOKEN_TYPE_OPERATION, {.operation = op_enum}, *offset};              \
+        if (!DYNARR_PUSH(*tokens, op_token)) return LEX_FAILURE;                                \
+        *offset += op_name_size;                                                                \
+        return LEX_SUCCESS;                                                                     \
     }
 
 #include "ast/tokens/token_operations.inc"
@@ -336,7 +336,9 @@ static LexStatus LexParseCommand(const char* input, size_t* offset, Token** toke
     if (Match(start, size, "cdot") || Match(start, size, "times") || Match(start, size, "div")) {
         token.type      = TOKEN_TYPE_OPERATION;
         token.operation = Match(start, size, "div") ? OPERATION_TYPE_DIV : OPERATION_TYPE_MUL;
-    } else if (Match(start, size, "frac") || Match(start, size, "dfrac") || Match(start, size, "tfrac")) {
+    } else if (   Match(start, size, "frac")
+               || Match(start, size, "dfrac")
+               || Match(start, size, "tfrac")) {
         token.type = TOKEN_TYPE_FRACTION;
     } else if (Match(start, size, "pi")) {
         token.type     = TOKEN_TYPE_PI;
@@ -397,7 +399,9 @@ static LexStatus LexParseCommand(const char* input, size_t* offset, Token** toke
             return LEX_FAILURE;
         }
 
-        if (token.type == TOKEN_TYPE_FUNCTION && token.operation == OPERATION_TYPE_LOG && input[*offset] == '_') {
+        if (   token.type      == TOKEN_TYPE_FUNCTION
+            && token.operation == OPERATION_TYPE_LOG
+            && input[*offset]  == '_') {
             ++(*offset);
             token.type = TOKEN_TYPE_LOG_BASE;
         }

@@ -10,9 +10,12 @@ add_library(differentiator STATIC
     backend/printer.c
     $<$<CONFIG:Debug>:debug/dump.c>
 )
+
 target_compile_definitions(differentiator PRIVATE $<$<CONFIG:Debug>:DIFF_DEBUG>)
 target_include_directories(differentiator PUBLIC ../include PRIVATE .)
+
 target_link_libraries(differentiator PRIVATE project_warnings clibs::dyn_arr)
+
 if(UNIX)
     target_link_libraries(differentiator PRIVATE m)
 endif()

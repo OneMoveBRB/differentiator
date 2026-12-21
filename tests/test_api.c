@@ -34,7 +34,7 @@ int main(void) {
     for (size_t i = 0; i < sizeof(kTests) / sizeof(kTests[0]); i++) {
         const char* input    = kTests[i][0];
         const char* expected = kTests[i][1];
-        char*       result   = DiffExpression(input, NULL, 0);
+        char*       result   = DiffExpression(input, NULL);
 
         if (   (expected == NULL && result != NULL)
             || (expected != NULL && (result == NULL || strcmp(expected, result) != 0))) {

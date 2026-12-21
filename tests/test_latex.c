@@ -34,13 +34,13 @@ static const LatexTest kTests[] = {
 };
 
 static bool CheckLatex(const LatexTest* test) {
-    char* plain  = DiffExpression(test->plain, "x", 0);
-    char* parsed = DiffExpression(test->input, "x", 0);
-    char* latex  = DiffExpressionWithFormat(test->input, "x", 0, DIFF_FORMAT_LATEX);
+    char* plain  = DiffExpression(test->plain, "x");
+    char* parsed = DiffExpression(test->input, "x");
+    char* latex  = DiffExpressionWithFormat(test->input, "x", DIFF_FORMAT_LATEX);
 
     // Differentiate both outputs once more to check grouping and command boundaries.
-    char* first  = DiffExpression(plain, "x", 0);
-    char* second = DiffExpression(latex, "x", 0);
+    char* first  = DiffExpression(plain, "x");
+    char* second = DiffExpression(latex, "x");
 
     bool passed =    plain != NULL && parsed != NULL && strcmp(plain, parsed) == 0
                   && first != NULL && second != NULL && strcmp(first, second) == 0;
@@ -69,7 +69,7 @@ int main(void) {
     };
 
     for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
-        char* result = DiffExpression(invalid[i], "x", 0);
+        char* result = DiffExpression(invalid[i], "x");
         if (result != NULL || DiffGetLastError().code == DIFF_OK) {
             fprintf(stderr, "Expected error: %s\n", invalid[i]);
             free(result);
@@ -77,12 +77,12 @@ int main(void) {
         }
     }
 
-    char* result = DiffExpressionWithFormat("sqrt(x)", NULL, 0, DIFF_FORMAT_LATEX);
+    char* result = DiffExpressionWithFormat("sqrt(x)", NULL, DIFF_FORMAT_LATEX);
     bool passed = result != NULL && strcmp(result, "\\frac{1}{2 \\cdot \\sqrt{x}}") == 0;
     free(result);
     if (!passed) return 1;
 
-    result = DiffExpressionWithFormat("x", NULL, 0, (DiffFormat)42);
+    result = DiffExpressionWithFormat("x", NULL, (DiffFormat)42);
     free(result);
 
     return DiffGetLastError().code == DIFF_INVALID_FORMAT ? 0 : 1;

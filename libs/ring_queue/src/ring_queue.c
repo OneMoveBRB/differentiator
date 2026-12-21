@@ -122,7 +122,8 @@ static void* RingQueueReallocUp(RingQueue* queue) {
         new_data_size = first_part + second_part;
 
         memcpy(new_data, RQ_IDX(queue, old_head), first_part * element_size);
-        memcpy(VOID_PTR(new_data, first_part, element_size), queue->data, second_part * element_size);
+        memcpy(VOID_PTR(new_data, first_part, element_size),
+               queue->data, second_part * element_size);
     }
 
     FREE(queue->data);

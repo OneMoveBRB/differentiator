@@ -18,7 +18,8 @@ typedef struct {
 } DiffTree;
 
 DiffTree* DiffTreeCtor(void);
-DiffNode* DiffNodeCtor(DiffNode* left, DiffNode* right, DiffNode* parent, TokenType token_type, ...);
+DiffNode* DiffNodeCtor(DiffNode* left, DiffNode* right, DiffNode* parent,
+                       TokenType token_type, ...);
 DiffNode* DiffNodeDtor(DiffNode* node);
 DiffTree* DiffTreeDtor(DiffTree* tree);
 

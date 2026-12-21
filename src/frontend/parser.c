@@ -231,7 +231,8 @@ static DiffNode* GetGroup(Token* tokens, size_t* tokens_idx) {
     if (res_node == NULL) return NULL;
 
     if (!IsBracket(tokens[cur_token_idx], close)) {
-        DiffSetError(DIFF_SYNTAX_ERROR, tokens[cur_token_idx].position, "Missing or mismatched closing delimiter");
+        DiffSetError(DIFF_SYNTAX_ERROR, tokens[cur_token_idx].position,
+                     "Missing or mismatched closing delimiter");
         return DiffTreeDeleteSubtree(res_node);
     }
 
@@ -242,7 +243,8 @@ static DiffNode* GetGroup(Token* tokens, size_t* tokens_idx) {
 
 static DiffNode* GetBracedArgument(Token* tokens, size_t* tokens_idx) {
     if (!IsBracket(tokens[*tokens_idx], BRACKET_TYPE_BRACE_OPEN)) {
-        DiffSetError(DIFF_SYNTAX_ERROR, tokens[*tokens_idx].position, "Expected argument in braces");
+        DiffSetError(DIFF_SYNTAX_ERROR, tokens[*tokens_idx].position,
+                     "Expected argument in braces");
         return NULL;
     }
 
@@ -331,7 +333,8 @@ static DiffNode* GetFunc(Token* tokens, size_t* token_idx) {
             expr_node = MUL(expr_node, factor);
         }
     } else {
-        DiffSetError(DIFF_SYNTAX_ERROR, tokens[cur_token_idx].position, "Expected function argument in parentheses");
+        DiffSetError(DIFF_SYNTAX_ERROR, tokens[cur_token_idx].position,
+                     "Expected function argument in parentheses");
     }
 
     if (expr_node == NULL) return DiffTreeDeleteSubtree(parameter);

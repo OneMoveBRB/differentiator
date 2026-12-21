@@ -44,7 +44,7 @@ static const PartialTest kTests[] = {
 };
 
 static bool CheckPartial(const PartialTest* test) {
-    char*     result = DiffExpression(test->input, test->variable, 0);
+    char*     result = DiffExpression(test->input, test->variable);
     DiffError error  = DiffGetLastError();
 
     bool passed =    error.code     == test->code
