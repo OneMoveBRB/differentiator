@@ -42,6 +42,7 @@ bool ReadExpression(const char* path, char buffer[MAX_FILE_SIZE + 1]) {
             error = errno;
             break;
         }
+
         if (count == 0) break;
         size += (size_t)count;
     }
@@ -53,6 +54,7 @@ bool ReadExpression(const char* path, char buffer[MAX_FILE_SIZE + 1]) {
         fprintf(stderr, "Cannot read %s: %s\n", source, strerror(error));
         return false;
     }
+
     if (size > MAX_FILE_SIZE || memchr(buffer, '\0', size) != NULL) {
         fprintf(stderr, "%s: expected text up to 64 KiB without NUL bytes\n", source);
         return false;
@@ -70,6 +72,7 @@ static int WriteAll(int fd, const char* data, size_t size) {
             if (errno == EINTR) continue;
             return errno;
         }
+
         if (count == 0) return EIO;
 
         data += count;
@@ -91,6 +94,7 @@ static int ReplaceFile(const char* path, const char* result) {
 
     const char* slash = strrchr(path, '/');
     size_t prefix = slash == NULL ? 0 : (size_t)(slash - path) + 1;
+
     char* temp = (char*)malloc(prefix + sizeof(kTemplate));
     if (temp == NULL) return ENOMEM;
 
@@ -135,6 +139,7 @@ static int ReplaceFile(const char* path, const char* result) {
     }
 
     free(temp);
+
     return error;
 }
 
@@ -164,8 +169,10 @@ static int WriteFile(const char* path, const char* result) {
         }
         return ReplaceFile(path, result);
     }
+
     if (S_ISDIR(info.st_mode)) return EISDIR;
 
+    // Never rename a temporary file over devices and pipes.
     int fd = OpenFile(path, O_WRONLY);
     if (fd < 0) return errno;
 
@@ -177,5 +184,6 @@ bool WriteResult(const char* path, const char* result) {
     if (error == 0) return true;
 
     fprintf(stderr, "Cannot write %s: %s\n", path == NULL ? "stdout" : path, strerror(error));
+
     return false;
 }

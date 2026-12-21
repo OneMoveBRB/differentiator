@@ -68,9 +68,11 @@ static DiffNode* DiffNodeOptimization(DiffNode* node, bool* changed) {
                 DiffSetError(DIFF_RANGE_ERROR, DIFF_NO_POSITION,
                              "Constant expression out of range");
             }
+
             DiffNodeDtor(result);
             return node;
         }
+
         *changed = true;
         DiffTreeDeleteSubtree(node);
         return result;

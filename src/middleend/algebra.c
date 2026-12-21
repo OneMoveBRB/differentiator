@@ -6,11 +6,14 @@
 #include <string.h>
 
 #include "ast/dsl.h"
+#include "ast/diff_tree.h"
 
 typedef struct {
     double    coefficient;
     DiffNode* factor;
 } Term;
+
+static const double kExponentLimit = 0x1p53; 
 
 static bool IsOperation(const DiffNode* node, OperationType operation) {
     return node->data.type == TOKEN_TYPE_OPERATION && node->data.operation == operation;
@@ -18,27 +21,6 @@ static bool IsOperation(const DiffNode* node, OperationType operation) {
 
 static bool IsConstant(const DiffNode* node, double value) {
     return node->data.type == TOKEN_TYPE_CONSTANT && node->data.constant == value;
-}
-
-static bool EqualSubtrees(const DiffNode* left, const DiffNode* right) {
-    if (left == NULL || right == NULL) return left == right;
-    if (left->data.type != right->data.type) return false;
-
-    switch (left->data.type) {
-    case TOKEN_TYPE_CONSTANT:
-        return left->data.constant == right->data.constant;
-
-    case TOKEN_TYPE_VARIABLE:
-        return strcmp(left->data.variable, right->data.variable) == 0;
-
-    case TOKEN_TYPE_OPERATION:
-        return    left->data.operation == right->data.operation
-               && EqualSubtrees(left->left,  right->left)
-               && EqualSubtrees(left->right, right->right);
-
-    default:
-        return false;
-    }
 }
 
 static Term GetTerm(DiffNode* node) {
@@ -82,7 +64,7 @@ static DiffNode* SimplifySum(DiffNode* node) {
                     && IsTrigSquare(right, OPERATION_TYPE_COS))
                 || (   IsTrigSquare(left,  OPERATION_TYPE_COS)
                     && IsTrigSquare(right, OPERATION_TYPE_SIN)))
-            && EqualSubtrees(left->left->right, right->left->right)) {
+            && DiffTreeEqualSubtrees(left->left->right, right->left->right)) {
             return CONSTANT(1.0);
         }
     } else if (   IsConstant(left, 0.0)
@@ -93,7 +75,7 @@ static DiffNode* SimplifySum(DiffNode* node) {
 
     Term lhs = GetTerm(left);
     Term rhs = GetTerm(right);
-    if (!EqualSubtrees(lhs.factor, rhs.factor)) return NULL;
+    if (!DiffTreeEqualSubtrees(lhs.factor, rhs.factor)) return NULL;
 
     if (node->data.operation == OPERATION_TYPE_SUB) {
         rhs.coefficient = -rhs.coefficient;
@@ -109,11 +91,11 @@ static bool IsIntegerPower(const DiffNode* node) {
 
     double exponent = node->right->data.constant;
 
-    return exponent >= 1.0 && exponent < 0x1p53 && floor(exponent) == exponent;
+    return exponent >= 1.0 && exponent < kExponentLimit && floor(exponent) == exponent;
 }
 
 static DiffNode* MakePower(DiffNode* base, double exponent) {
-    if (exponent >= 0x1p53) return NULL;
+    if (exponent >= kExponentLimit) return NULL;
 
     return POW(DiffTreeCopySubtree(base), CONSTANT(exponent));
 }
@@ -149,7 +131,7 @@ static DiffNode* SimplifyProduct(DiffNode* node) {
         rhs.factor  = rhs.factor->left;
     }
 
-    if (!EqualSubtrees(lhs.factor, rhs.factor)) return NULL;
+    if (!DiffTreeEqualSubtrees(lhs.factor, rhs.factor)) return NULL;
 
     double coefficient = lhs.coefficient * rhs.coefficient;
     if (!isfinite(coefficient) || coefficient == 0.0) return NULL;

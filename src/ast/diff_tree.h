@@ -1,6 +1,7 @@
 #ifndef DIFF_TREE_H
 #define DIFF_TREE_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #include "tokens/token_def.h"
@@ -26,5 +27,7 @@ DiffTree* DiffTreeDtor(DiffTree* tree);
 DiffNode* DiffTreeCopySubtree(DiffNode* node);
 DiffNode* DiffTreeDeleteSubtree(DiffNode* node);
 void      DiffTreeUpdateSize(DiffTree* tree);
+
+bool DiffTreeEqualSubtrees(const DiffNode* left, const DiffNode* right);
 
 #endif /* DIFF_TREE_H */

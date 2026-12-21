@@ -7,6 +7,8 @@
 
 #include "ast/dsl.h"
 
+static const double kDecimalLogBase = 10.0;
+
 static DiffNode* DifferentiateNode(DiffNode* node, const char* variable);
 
 static bool DependsOn(const DiffNode* node, const char* variable) {
@@ -61,6 +63,7 @@ static DiffNode* DifferentiateNode(DiffNode* node, const char* variable) {
         if (!DependsOn(node->right, variable)) {
             return DIV(dL, cR);
         }
+
         return DIV(SUB(MUL(dL, cR), MUL(cL, dR)), POW(cR, CONSTANT(2.0)));
 
     case OPERATION_TYPE_POW:
@@ -69,12 +72,15 @@ static DiffNode* DifferentiateNode(DiffNode* node, const char* variable) {
             if (n == 0.0) return CONSTANT(0.0);
             return MUL(MUL(CONSTANT(n), POW(cL, CONSTANT(n - 1.0))), dL);
         }
+
         if (!DependsOn(node->right, variable)) {
             return MUL(MUL(cR, POW(cL, SUB(cR, CONSTANT(1.0)))), dL);
         }
+
         if (!DependsOn(node->left, variable)) {
             return MUL(MUL(POW(cL, cR), LN(cL)), dR);
         }
+
         return MUL(POW(cL, cR), ADD(MUL(dR, LN(cL)), MUL(DIV(cR, cL), dL)));
 
     case OPERATION_TYPE_EXP:
@@ -87,7 +93,7 @@ static DiffNode* DifferentiateNode(DiffNode* node, const char* variable) {
         return DIV(dR, cR);
 
     case OPERATION_TYPE_LOG:
-        return DIV(dR, MUL(cR, CONSTANT(log(10.0))));
+        return DIV(dR, MUL(cR, CONSTANT(log(kDecimalLogBase))));
 
     case OPERATION_TYPE_SIN:
         return MUL(COS(cR), dR);

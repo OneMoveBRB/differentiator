@@ -1,11 +1,12 @@
 #include "ast/diff_tree.h"
-#include "common/error.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
 #include <string.h>
 #include <assert.h>
+
+#include "common/error.h"
 
 #define FREE(ptr)          \
     do {                   \
@@ -23,6 +24,16 @@ DiffTree* DiffTreeCtor(void) {
     }
 
     return tree;
+}
+
+DiffTree* DiffTreeDtor(DiffTree* tree) {
+    if (tree == NULL) return NULL;
+
+    DiffTreeDeleteSubtree(tree->root);
+
+    FREE(tree);
+
+    return NULL;
 }
 
 DiffNode* DiffNodeCtor(DiffNode* left, DiffNode* right, DiffNode* parent,
@@ -104,16 +115,6 @@ DiffNode* DiffNodeDtor(DiffNode* node) {
     return NULL;
 }
 
-DiffTree* DiffTreeDtor(DiffTree* tree) {
-    if (tree == NULL) return NULL;
-
-    DiffTreeDeleteSubtree(tree->root);
-
-    FREE(tree);
-
-    return NULL;
-}
-
 DiffNode* DiffTreeDeleteSubtree(DiffNode* node) {
     if (node == NULL) return NULL;
 
@@ -153,4 +154,25 @@ void DiffTreeUpdateSize(DiffTree* tree) {
     assert( tree != NULL );
 
     tree->size = UpdateSubtree(tree->root, NULL);
+}
+
+bool DiffTreeEqualSubtrees(const DiffNode* left, const DiffNode* right) {
+    if (left == NULL || right == NULL) return left == right;
+    if (left->data.type != right->data.type) return false;
+
+    switch (left->data.type) {
+    case TOKEN_TYPE_CONSTANT:
+        return left->data.constant == right->data.constant;
+
+    case TOKEN_TYPE_VARIABLE:
+        return strcmp(left->data.variable, right->data.variable) == 0;
+
+    case TOKEN_TYPE_OPERATION:
+        return    left->data.operation == right->data.operation
+               && DiffTreeEqualSubtrees(left->left,  right->left)
+               && DiffTreeEqualSubtrees(left->right, right->right);
+
+    default:
+        return false;
+    }
 }

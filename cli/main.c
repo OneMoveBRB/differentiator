@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,12 +31,14 @@ static const struct option kLongOptions[] = {
     {NULL,     0,                 NULL,  0 }
 };
 
+static bool InitSignals(void);
 static void PrintUsage(FILE* stream);
 static bool ParseOptions(int argc, char* argv[], Options* options);
 static void PrintDiffError(DiffError error);
 
 int main(int argc, char* argv[]) {
     Options options = {.format = DIFF_FORMAT_TEXT, .dump = DIFF_DUMP_NONE};
+
     if (!ParseOptions(argc, argv, &options)) {
         PrintUsage(stderr);
         return 2;
@@ -45,10 +49,7 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 
-    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
-        perror("SIGPIPE");
-        return 1;
-    }
+    if (!InitSignals()) return 1;
 
     char buffer[MAX_FILE_SIZE + 1];
     if (options.expression == NULL) {
@@ -69,6 +70,23 @@ int main(int argc, char* argv[]) {
     return success ? 0 : 1;
 }
 
+static bool InitSignals(void) {
+    struct sigaction action = {.sa_handler = SIG_IGN, .sa_flags = 0};
+
+    if (sigemptyset(&action.sa_mask) == -1) {
+        perror("sigemptyset");
+        return false;
+    }
+
+    // Report a broken output pipe through write() and errno.
+    if (sigaction(SIGPIPE, &action, NULL) == -1) {
+        perror("sigaction");
+        return false;
+    }
+
+    return true;
+}
+
 static void PrintUsage(FILE* stream) {
     fprintf(stream, "Usage: diff [-i FILE | -e EXPR] [-o FILE] [-v NAME] [-l] [-d N]\n"
                     "  -i, --input FILE   Read from FILE (default: stdin until EOF)\n"
@@ -77,7 +95,7 @@ static void PrintUsage(FILE* stream) {
                     "  -v, --var NAME     Differentiate with respect to NAME\n"
                     "  -l, --latex        Print LaTeX\n"
                     "  -d, --dump N       Debug only: 0 all, 1 original, "
-                    "2 differentiated, 3 optimized\n"
+                                         "2 differentiated, 3 optimized\n"
                     "  -h, --help         Show this help\n");
 }
 
@@ -88,9 +106,10 @@ static bool ParseOptions(int argc, char* argv[], Options* options) {
     opterr = 0;
 
     while (true) {
-        const char* arg    = argv[optind];
-        int         index  = -1;
-        int         option = getopt_long(argc, argv, "+:i:e:o:v:ld:h", kLongOptions, &index);
+        const char* arg = argv[optind];
+
+        int index  = -1;
+        int option = getopt_long(argc, argv, "+:i:e:o:v:ld:h", kLongOptions, &index);
 
         if (option == -1) break;
         if (option == ':') {
@@ -114,6 +133,7 @@ static bool ParseOptions(int argc, char* argv[], Options* options) {
         seen[option] = true;
         ++option_count;
 
+        // A separate argument may be a misplaced flag. Allow negative expressions.
         if (   optarg != NULL && optarg == argv[optind - 1]
             && optarg[0] == '-' && optarg[1] != '\0'
             && (option != 'e' || optarg[1] == '-')) {
@@ -139,6 +159,7 @@ static bool ParseOptions(int argc, char* argv[], Options* options) {
                 fprintf(stderr, "Expected --dump number 0, 1, 2 or 3\n");
                 return false;
             }
+
             options->dump = (DiffDump)(optarg[0] - '0');
             break;
         }

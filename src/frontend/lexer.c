@@ -11,7 +11,7 @@
 #include "ast/tokens/token_def.h"
 #include "dyn_arr/dyn_arr.h"
 
-#define SKIP_SPACES(file_buffer, offset)                \
+#define SKIP_SPACES(file_buffer, offset) \
     while (isspace((unsigned char)file_buffer[offset])) { ++offset; }
 
 typedef enum {
@@ -21,6 +21,7 @@ typedef enum {
 } LexStatus;
 
 static const size_t kMaxTokens = 512;
+static const double kPi        = 3.14159265358979323846;
 
 typedef struct {
     const char*   name;
@@ -43,12 +44,12 @@ static const char* const kGreekNames[] = {
 #undef GREEK
 };
 
-static LexStatus LexParseCommand(const char* input, size_t* offset, Token** tokens);
 static LexStatus LexParseBrackets(const char* file_buffer, size_t* offset, Token** tokens);
 static LexStatus LexParseOperations(const char* file_buffer, size_t* offset, Token** tokens);
 static LexStatus LexParseVariable(const char* file_buffer, size_t* offset, Token** tokens);
 static LexStatus LexParseConstant(const char* file_buffer, size_t* offset, Token** tokens);
 static LexStatus LexParseComma(const char* file_buffer, size_t* offset, Token** tokens);
+static LexStatus LexParseCommand(const char* input, size_t* offset, Token** tokens);
 
 static inline void TokenDtor(Token* token);
 
@@ -68,8 +69,6 @@ bool IsVariableName(const char* name) {
 
     return true;
 }
-
-// ----------------------------------- Lexer -----------------------------------
 
 Token* LexicalAnalysis(const char* file_buffer) {
     assert( file_buffer != NULL );
@@ -136,7 +135,7 @@ static bool Match(const char* start, size_t size, const char* name) {
 }
 
 static BracketType GetBracketType(const char* command, size_t size, char symbol) {
-#define BRACKET(br_id, br_command, br_symbol, br_enum)                       \
+#define BRACKET(br_id, br_command, br_symbol, br_enum)                        \
     if (symbol == br_symbol && Match(command, size, br_command)) {            \
         return br_enum;                                                       \
     }
@@ -147,6 +146,8 @@ static BracketType GetBracketType(const char* command, size_t size, char symbol)
 
     return BRACKET_TYPE_UNDEF;
 }
+
+// ----------------------------------- Text ------------------------------------
 
 static LexStatus LexParseBrackets(const char* file_buffer, size_t* offset, Token** tokens) {
     assert( file_buffer != NULL );
@@ -342,7 +343,7 @@ static LexStatus LexParseCommand(const char* input, size_t* offset, Token** toke
         token.type = TOKEN_TYPE_FRACTION;
     } else if (Match(start, size, "pi")) {
         token.type     = TOKEN_TYPE_PI;
-        token.constant = 3.14159265358979323846;
+        token.constant = kPi;
     } else if (Match(start, size, "left") || Match(start, size, "right")) {
         while (isspace((unsigned char)input[*offset])) ++(*offset);
         token.type    = TOKEN_TYPE_BRACKET;

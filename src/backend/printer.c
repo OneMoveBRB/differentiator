@@ -1,15 +1,31 @@
 #include "backend/printer.h"
 
 #include <stdio.h>
+#include <float.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
 
+enum {
+    NUMBER_BUFFER_SIZE = 64,
+    POWER_BUFFER_SIZE  = 32
+};
+
+typedef enum {
+    PRECEDENCE_NONE    = 0,
+    PRECEDENCE_SUM     = 1,
+    PRECEDENCE_PRODUCT = 2,
+    PRECEDENCE_POWER   = 3,
+    PRECEDENCE_ATOM    = 4
+} Precedence;
+
 typedef struct {
     char*  data;
     size_t size;
 } OutputBuffer;
+
+static const int kNumberPrecision = DBL_DECIMAL_DIG;
 
 static const char* const kOperationNames[] = {
 #define OPERATION(op_id, op_name, op_enum)    \
@@ -22,7 +38,7 @@ static const char* const kOperationNames[] = {
 
 static void PrintNode(OutputBuffer* buffer, const DiffNode* node);
 static void AppendString(OutputBuffer* buffer, const char* str);
-static void PrintLatexNode(OutputBuffer* buffer, const DiffNode* node, int precedence);
+static void PrintLatexNode(OutputBuffer* buffer, const DiffNode* node, Precedence minimum);
 
 char* PrintExpression(const DiffNode* root) {
     return PrintExpressionWithFormat(root, DIFF_FORMAT_TEXT);
@@ -30,7 +46,7 @@ char* PrintExpression(const DiffNode* root) {
 
 static void RenderExpression(OutputBuffer* buffer, const DiffNode* root, DiffFormat format) {
     if (format == DIFF_FORMAT_LATEX) {
-        PrintLatexNode(buffer, root, 0);
+        PrintLatexNode(buffer, root, PRECEDENCE_NONE);
     } else {
         PrintNode(buffer, root);
     }
@@ -58,10 +74,10 @@ static void PrintNode(OutputBuffer* buffer, const DiffNode* node) {
     assert( node   != NULL );
 
     if (node->data.type == TOKEN_TYPE_CONSTANT) {
-        char constant[64] = {0};
-        const char* format = node->data.constant < 0.0 ? "(%.17g)" : "%.17g";
+        char constant[NUMBER_BUFFER_SIZE] = {0};
+        const char* format = node->data.constant < 0.0 ? "(%.*g)" : "%.*g";
 
-        snprintf(constant, sizeof(constant), format, node->data.constant);
+        snprintf(constant, sizeof(constant), format, kNumberPrecision, node->data.constant);
         AppendString(buffer, constant);
         return;
     }
@@ -107,7 +123,7 @@ static void PrintLatexVariable(OutputBuffer* buffer, const char* name) {
         return;
     }
 
-#define GREEK(symbol)                        \
+#define GREEK(symbol)                         \
     if (strcmp(name, symbol) == 0) {          \
         AppendString(buffer, "\\" symbol);    \
         return;                               \
@@ -135,13 +151,13 @@ static void PrintLatexVariable(OutputBuffer* buffer, const char* name) {
     AppendString(buffer, "}");
 }
 
-static void PrintLatexNumber(OutputBuffer* buffer, double value, int precedence) {
-    char number[64] = {0};
-    snprintf(number, sizeof(number), "%.17g", value);
+static void PrintLatexNumber(OutputBuffer* buffer, double value, Precedence minimum) {
+    char number[NUMBER_BUFFER_SIZE] = {0};
+    snprintf(number, sizeof(number), "%.*g", kNumberPrecision, value);
 
     char* exponent = strchr(number, 'e');
-    bool  brackets =    (number[0] == '-' && precedence >= 2)
-                     || (exponent != NULL && precedence >= 3);
+    bool  brackets =    (number[0] == '-' && minimum >= PRECEDENCE_PRODUCT)
+                     || (exponent != NULL && minimum >= PRECEDENCE_POWER);
 
     if (brackets) AppendString(buffer, "\\left(");
     if (exponent == NULL) {
@@ -150,7 +166,7 @@ static void PrintLatexNumber(OutputBuffer* buffer, double value, int precedence)
         *exponent = '\0';
         AppendString(buffer, number);
 
-        char power[32] = {0};
+        char power[POWER_BUFFER_SIZE] = {0};
         snprintf(power, sizeof(power), " \\cdot 10^{%d}", atoi(exponent + 1));
         AppendString(buffer, power);
     }
@@ -162,7 +178,7 @@ static void PrintLatexFunction(OutputBuffer* buffer, const DiffNode* node) {
 
     if (operation == OPERATION_TYPE_SQRT) {
         AppendString(buffer, "\\sqrt{");
-        PrintLatexNode(buffer, node->right, 0);
+        PrintLatexNode(buffer, node->right, PRECEDENCE_NONE);
         AppendString(buffer, "}");
         return;
     }
@@ -180,18 +196,18 @@ static void PrintLatexFunction(OutputBuffer* buffer, const DiffNode* node) {
     }
 
     AppendString(buffer, "\\left(");
-    PrintLatexNode(buffer, node->right, 0);
+    PrintLatexNode(buffer, node->right, PRECEDENCE_NONE);
     AppendString(buffer, "\\right)");
 }
 
-static void PrintLatexNode(OutputBuffer* buffer, const DiffNode* node, int precedence) {
+static void PrintLatexNode(OutputBuffer* buffer, const DiffNode* node, Precedence minimum) {
     if (node->data.type == TOKEN_TYPE_VARIABLE) {
         PrintLatexVariable(buffer, node->data.variable);
         return;
     }
 
     if (node->data.type == TOKEN_TYPE_CONSTANT) {
-        PrintLatexNumber(buffer, node->data.constant, precedence);
+        PrintLatexNumber(buffer, node->data.constant, minimum);
         return;
     }
 
@@ -203,38 +219,43 @@ static void PrintLatexNode(OutputBuffer* buffer, const DiffNode* node, int prece
 
     if (operation == OPERATION_TYPE_DIV) {
         AppendString(buffer, "\\frac{");
-        PrintLatexNode(buffer, node->left, 0);
+        PrintLatexNode(buffer, node->left, PRECEDENCE_NONE);
         AppendString(buffer, "}{");
-        PrintLatexNode(buffer, node->right, 0);
+        PrintLatexNode(buffer, node->right, PRECEDENCE_NONE);
         AppendString(buffer, "}");
         return;
     }
 
-    int priority = 1;
-    if (operation == OPERATION_TYPE_MUL) priority = 2;
-    if (operation == OPERATION_TYPE_POW) priority = 3;
+    Precedence priority = PRECEDENCE_SUM;
+    if (operation == OPERATION_TYPE_MUL) priority = PRECEDENCE_PRODUCT;
+    if (operation == OPERATION_TYPE_POW) priority = PRECEDENCE_POWER;
 
-    bool brackets = priority < precedence;
+    bool brackets = priority < minimum;
     if (brackets) AppendString(buffer, "\\left(");
 
     if (operation == OPERATION_TYPE_POW) {
-        PrintLatexNode(buffer, node->left, priority + 1);
+        PrintLatexNode(buffer, node->left, PRECEDENCE_ATOM);
         AppendString(buffer, "^{");
-        PrintLatexNode(buffer, node->right, 0);
+        PrintLatexNode(buffer, node->right, PRECEDENCE_NONE);
         AppendString(buffer, "}");
+
     } else if (   operation == OPERATION_TYPE_SUB
                && node->left->data.type == TOKEN_TYPE_CONSTANT
                && node->left->data.constant == 0.0) {
         AppendString(buffer, "-");
-        PrintLatexNode(buffer, node->right, 2);
+        PrintLatexNode(buffer, node->right, PRECEDENCE_PRODUCT);
+
     } else {
         PrintLatexNode(buffer, node->left, priority);
+
         if (operation == OPERATION_TYPE_MUL) {
             AppendString(buffer, " \\cdot ");
         } else {
             AppendString(buffer, operation == OPERATION_TYPE_ADD ? " + " : " - ");
         }
-        PrintLatexNode(buffer, node->right, priority + 1);
+
+        Precedence right = operation == OPERATION_TYPE_MUL ? PRECEDENCE_POWER : PRECEDENCE_PRODUCT;
+        PrintLatexNode(buffer, node->right, right);
     }
 
     if (brackets) AppendString(buffer, "\\right)");
